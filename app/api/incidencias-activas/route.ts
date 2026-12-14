@@ -33,6 +33,7 @@ export async function GET(req: NextRequest) {
     const pool = await getPool();
     const result = await pool.request().query(`
       SELECT
+        ih.id_incidencia,
         ih.id_conexion                                                          AS conexion,
         id.cod_sucursal,
         ih.estado_incidencia,

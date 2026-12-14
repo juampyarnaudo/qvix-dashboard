@@ -15,6 +15,7 @@ const SUCURSALES: Record<number, string> = {
 };
 
 interface Row {
+  id_incidencia: number;
   conexion: string;
   cod_sucursal: number;
   estado_incidencia: number;
@@ -25,6 +26,27 @@ interface Row {
   problema: string | null;
   cuadrilla: string | null;
   atencion: string | null;
+}
+
+interface ReclamoDetalle {
+  id_incidencia: number;
+  conexion: string;
+  cod_sucursal: number;
+  estado_incidencia: number;
+  problema: string | null;
+  problema_detalle: string | null;
+  cuadrilla: string | null;
+  usuario_carga: string | null;
+  observaciones: string | null;
+  atencion: string | null;
+  obs_cierre: string | null;
+  solucion: string | null;
+  fecha: string;
+  dias: number;
+  dias_resolucion: number;
+  nap: string | null;
+  materiales: { material: string; cantidad: number }[];
+  cliente: { nombre: string | null; documento: string | null; direccion: string; telefono: string | null };
 }
 
 function esBot(atencion: string | null) {
@@ -120,15 +142,22 @@ function Delta({ prev, curr, inverse = false }: { prev: number; curr: number; in
   );
 }
 
-function CuadrillaCard({ nombre, total, problemas, totalGeneral, promedioDias }: {
+function CuadrillaCard({ nombre, total, problemas, totalGeneral, promedioDias, selected = false, onClick }: {
   nombre: string;
   total: number;
   problemas: { problema: string; cantidad: number }[];
   totalGeneral: number;
   promedioDias?: number | null;
+  selected?: boolean;
+  onClick?: () => void;
 }) {
   return (
-    <div className="bg-slate-900/70 border border-slate-600 rounded-xl p-3 flex flex-col gap-2">
+    <button
+      onClick={onClick}
+      className={`w-full text-left bg-slate-900/70 border rounded-xl p-3 flex flex-col gap-2 transition-colors ${
+        selected ? "border-indigo-500 bg-indigo-950/30" : "border-slate-600 hover:border-slate-500"
+      }`}
+    >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <p className="text-sm font-semibold text-slate-100 leading-tight truncate">{nombre}</p>
@@ -148,6 +177,141 @@ function CuadrillaCard({ nombre, total, problemas, totalGeneral, promedioDias }:
             <span className="text-slate-400 max-w-[120px] truncate">{p.problema}</span>
           </span>
         ))}
+      </div>
+    </button>
+  );
+}
+
+function ReclamoDetalleModal({ idIncidencia, onClose }: { idIncidencia: number; onClose: () => void }) {
+  const [data, setData]       = useState<ReclamoDetalle | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError]     = useState<string | null>(null);
+
+  useEffect(() => {
+    setData(null);
+    setError(null);
+    setLoading(true);
+    fetch(`/api/reclamo-detalle?id_incidencia=${idIncidencia}`)
+      .then((r) => r.json())
+      .then((d) => { if (d.error) throw new Error(d.error); setData(d); })
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, [idIncidencia]);
+
+  const Icon = data ? iconoProblema(data.problema ?? "") : HelpCircle;
+
+  return (
+    <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
+      <div
+        className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg max-h-[85vh] overflow-y-auto scroll-subtle"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 sticky top-0 bg-slate-900">
+          <h2 className="text-base font-bold text-slate-100">Reclamo #{idIncidencia}</h2>
+          <button onClick={onClose} className="p-1 text-slate-500 hover:text-slate-300 transition-colors">
+            <X size={18} />
+          </button>
+        </div>
+
+        {loading && (
+          <div className="flex items-center gap-3 text-slate-400 px-5 py-8 justify-center">
+            <Loader2 size={20} className="animate-spin" /> Cargando…
+          </div>
+        )}
+
+        {error && (
+          <div className="flex items-center gap-2 text-red-400 text-sm bg-red-950/30 border border-red-800 rounded-lg mx-5 my-4 px-4 py-3">
+            <AlertCircle size={16} /> {error}
+          </div>
+        )}
+
+        {data && (
+          <div className="p-5 space-y-5">
+            <div className="flex items-center gap-3">
+              <span className="flex items-center justify-center w-10 h-10 rounded-lg bg-indigo-500/20 flex-shrink-0">
+                <Icon size={18} className="text-indigo-400" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-100 truncate">{data.problema ?? "Sin clasificar"}</p>
+                <p className="text-xs text-slate-500">Conexión {data.conexion} · {SUCURSALES[data.cod_sucursal] ?? data.cod_sucursal}</p>
+              </div>
+              <span className={`ml-auto px-2 py-0.5 rounded-full text-xs flex-shrink-0 ${data.estado_incidencia === 1 ? "bg-amber-500/20 text-amber-400" : data.estado_incidencia === 2 ? "bg-emerald-500/20 text-emerald-400" : "bg-slate-500/20 text-slate-400"}`}>
+                {data.estado_incidencia === 1 ? "Pendiente" : data.estado_incidencia === 2 ? "Asignado" : "Cerrado"}
+              </span>
+            </div>
+
+            {data.problema_detalle?.trim() && (
+              <div>
+                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">Descripción del problema</p>
+                <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-wrap bg-slate-800/60 border border-slate-700 rounded-xl px-3 py-2">{data.problema_detalle}</p>
+              </div>
+            )}
+
+            <div>
+              <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">Datos del cliente</p>
+              <div className="bg-slate-800/60 border border-slate-700 rounded-xl px-4 py-3 space-y-1.5 text-sm">
+                <p className="text-slate-200 font-medium">{data.cliente.nombre || "Sin nombre registrado"}</p>
+                {data.cliente.documento && <p className="text-slate-400">DNI {data.cliente.documento}</p>}
+                {data.cliente.direccion.trim() && <p className="text-slate-400">{data.cliente.direccion}</p>}
+                {data.cliente.telefono && <p className="text-slate-400">Tel. {data.cliente.telefono}</p>}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div className="bg-slate-800/60 border border-slate-700 rounded-xl px-3 py-2">
+                <p className="text-[11px] text-slate-500 uppercase tracking-wider">NAP</p>
+                <p className="text-slate-200 font-mono">{data.nap || "—"}</p>
+              </div>
+              <div className="bg-slate-800/60 border border-slate-700 rounded-xl px-3 py-2">
+                <p className="text-[11px] text-slate-500 uppercase tracking-wider">Cuadrilla</p>
+                <p className="text-slate-200">{data.cuadrilla ?? "Sin asignar"}</p>
+              </div>
+              <div className="bg-slate-800/60 border border-slate-700 rounded-xl px-3 py-2">
+                <p className="text-[11px] text-slate-500 uppercase tracking-wider">Origen</p>
+                <p className="text-slate-200 flex items-center gap-1.5">
+                  {esBot(data.atencion) ? (<><Bot size={13} className="text-sky-400" /> Bot (WhatsApp)</>) : "Manual"}
+                </p>
+              </div>
+              <div className="bg-slate-800/60 border border-slate-700 rounded-xl px-3 py-2">
+                <p className="text-[11px] text-slate-500 uppercase tracking-wider">Fecha de carga</p>
+                <p className="text-slate-200">{data.fecha} {diasBadge(data.dias)}</p>
+              </div>
+            </div>
+
+            {data.usuario_carga && (
+              <p className="text-xs text-slate-500">Cargado por <span className="text-slate-300">{data.usuario_carga}</span></p>
+            )}
+
+            {data.observaciones?.trim() && (
+              <div>
+                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">Observaciones</p>
+                <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-wrap">{data.observaciones}</p>
+              </div>
+            )}
+
+            {(data.solucion || data.obs_cierre?.trim()) && (
+              <div>
+                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">Solución</p>
+                {data.solucion && <p className="text-sm text-emerald-300 font-medium">{data.solucion}</p>}
+                {data.obs_cierre?.trim() && <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-wrap mt-1">{data.obs_cierre}</p>}
+              </div>
+            )}
+
+            {data.materiales.length > 0 && (
+              <div>
+                <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">Materiales utilizados</p>
+                <div className="flex flex-wrap gap-2">
+                  {data.materiales.map((m) => (
+                    <span key={m.material} className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-800 border border-slate-700 rounded-lg text-xs">
+                      <span className="font-bold text-slate-200">{m.cantidad}</span>
+                      <span className="text-slate-400">{m.material}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -179,6 +343,7 @@ function TVMode({
   const now = useNow();
   const [listado, setListado] = useState<ListadoFiltro | null>(null);
   const [napExpanded, setNapExpanded] = useState(false);
+  const [detalleId, setDetalleId] = useState<number | null>(null);
   const total     = rows.length;
   const asignados = rows.filter((r) => r.estado_incidencia === 2).length;
   const pendientes= rows.filter((r) => r.estado_incidencia === 1).length;
@@ -304,7 +469,7 @@ function TVMode({
                     </thead>
                     <tbody>
                       {listadoRows.slice(0, 200).map((r, i) => (
-                        <tr key={i} className="border-b border-slate-800 hover:bg-slate-700/30 transition-colors">
+                        <tr key={i} onClick={() => setDetalleId(r.id_incidencia)} className="border-b border-slate-800 hover:bg-slate-700/30 transition-colors cursor-pointer">
                           <td className="py-2 px-3 font-mono text-slate-200">{r.conexion}</td>
                           <td className="py-2 px-3 font-mono text-slate-300">{r.nap || "—"}</td>
                           <td className="py-2 px-3 text-slate-300 max-w-[160px] truncate">{r.problema ?? "—"}</td>
@@ -434,6 +599,7 @@ function TVMode({
           </div>
         )}
       </div>
+      {detalleId !== null && <ReclamoDetalleModal idIncidencia={detalleId} onClose={() => setDetalleId(null)} />}
     </div>
   );
 }
@@ -461,7 +627,9 @@ export default function ReclamosSucursalDashboard({
   const [nuevos, setNuevos]       = useState<string[]>([]);
   const [prevCounts, setPrevCounts] = useState<Counts | null>(null);
   const [listado, setListado] = useState<ListadoFiltro | null>(null);
+  const [cuadrillaFiltro, setCuadrillaFiltro] = useState<string | null>(null);
   const [napExpanded, setNapExpanded] = useState(false);
+  const [detalleId, setDetalleId] = useState<number | null>(null);
   const currentCountsRef          = useRef<Counts | null>(null);
   const prevIdsRef                = useRef<Set<string>>(new Set());
 
@@ -550,6 +718,11 @@ export default function ReclamosSucursalDashboard({
     if (listado === "total") return rows;
     return [];
   }, [rows, listado]);
+
+  const cuadrillaRows = useMemo(
+    () => (cuadrillaFiltro ? rows.filter((r) => r.cuadrilla === cuadrillaFiltro) : []),
+    [rows, cuadrillaFiltro]
+  );
 
   // Actualizar prev/current counts DESPUÉS del render para que el delta muestre la diferencia real
   useEffect(() => {
@@ -685,7 +858,7 @@ export default function ReclamosSucursalDashboard({
               ].map((k) => (
                 <button
                   key={k.label}
-                  onClick={() => setListado(listado === k.key ? null : k.key)}
+                  onClick={() => { setListado(listado === k.key ? null : k.key); setCuadrillaFiltro(null); }}
                   className={`rounded-2xl p-5 text-center border transition-colors ${
                     listado === k.key
                       ? "border-indigo-500 bg-indigo-950/30"
@@ -729,7 +902,7 @@ export default function ReclamosSucursalDashboard({
                     </thead>
                     <tbody>
                       {listadoRows.slice(0, 200).map((r, i) => (
-                        <tr key={i} className="border-b border-slate-800 hover:bg-slate-700/30 transition-colors">
+                        <tr key={i} onClick={() => setDetalleId(r.id_incidencia)} className="border-b border-slate-800 hover:bg-slate-700/30 transition-colors cursor-pointer">
                           <td className="py-2 px-3 font-mono text-slate-200">{r.conexion}</td>
                           <td className="py-2 px-3 font-mono text-slate-300">{r.nap || "—"}</td>
                           <td className="py-2 px-3 text-slate-300 max-w-[160px] truncate">{r.problema ?? "—"}</td>
@@ -835,9 +1008,42 @@ export default function ReclamosSucursalDashboard({
                 ) : (
                   <div className="flex flex-col gap-2.5">
                     {porCuadrilla.map((c) => (
-                      <CuadrillaCard key={c.nombre} nombre={c.nombre} total={c.total}
-                        problemas={c.problemas} totalGeneral={total}
-                        promedioDias={semana?.cuadrillaPromedios?.[c.nombre] ?? null} />
+                      <div key={c.nombre}>
+                        <CuadrillaCard nombre={c.nombre} total={c.total}
+                          problemas={c.problemas} totalGeneral={total}
+                          promedioDias={semana?.cuadrillaPromedios?.[c.nombre] ?? null}
+                          selected={cuadrillaFiltro === c.nombre}
+                          onClick={() => setCuadrillaFiltro(cuadrillaFiltro === c.nombre ? null : c.nombre)} />
+                        {cuadrillaFiltro === c.nombre && (
+                          <div className="mt-2 bg-slate-900/70 border border-indigo-700/40 rounded-xl p-2">
+                            {cuadrillaRows.length === 0 ? (
+                              <p className="text-slate-500 text-xs text-center py-2">Sin reclamos</p>
+                            ) : (
+                              <>
+                                <div className="grid grid-cols-[56px_1fr_72px_64px_36px] gap-3 px-2 pb-1 text-[10px] text-slate-500 uppercase tracking-wider">
+                                  <span>Conexión</span>
+                                  <span>Problema</span>
+                                  <span>NAP</span>
+                                  <span className="text-right">Fecha</span>
+                                  <span className="text-right">Días</span>
+                                </div>
+                                <div className="space-y-1 max-h-48 overflow-y-auto scroll-subtle">
+                                  {cuadrillaRows.map((r) => (
+                                    <button key={r.id_incidencia} onClick={() => setDetalleId(r.id_incidencia)}
+                                      className="w-full grid grid-cols-[56px_1fr_72px_64px_36px] items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-slate-800 transition-colors text-left">
+                                      <span className="font-mono text-xs text-slate-200">{r.conexion}</span>
+                                      <span className="text-xs text-slate-300 truncate">{r.problema ?? "—"}</span>
+                                      <span className="font-mono text-[11px] text-slate-500 truncate">{r.nap || "—"}</span>
+                                      <span className="text-[11px] text-slate-500 text-right">{r.fecha}</span>
+                                      <span className="flex justify-end">{diasBadge(r.dias, true)}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     ))}
                   </div>
                 )}
@@ -901,6 +1107,7 @@ export default function ReclamosSucursalDashboard({
               </div>
         </>
       </div>
+      {detalleId !== null && <ReclamoDetalleModal idIncidencia={detalleId} onClose={() => setDetalleId(null)} />}
     </div>
   );
 }
