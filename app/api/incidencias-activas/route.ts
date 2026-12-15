@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
         id.cod_sucursal,
         ih.estado_incidencia,
         CONCAT('N', cr.nap_primer_nivel, '.', cr.nap_segundo_nivel)             AS nap,
-        CONVERT(VARCHAR, ih.fecha_carga, 5)                                     AS fecha,
+        CONVERT(VARCHAR, ih.fecha_carga, 5) + ' ' + LEFT(CONVERT(VARCHAR, ih.fecha_carga, 108), 5) AS fecha,
         DATEDIFF(DAY, ih.fecha_carga, GETDATE())                                AS dias,
         -- Delay: desde creación hasta asignación (fecha_reclamo del OS más reciente)
         CASE WHEN vos.fecha_reclamo IS NOT NULL

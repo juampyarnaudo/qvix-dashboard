@@ -100,6 +100,15 @@ html.light .scroll-subtle::-webkit-scrollbar-thumb { background: #cbd5e1; }
 html.light .scroll-subtle { scrollbar-color: #cbd5e1 transparent; }
 
 /* ══════════════════════════════════════════
+   TV MODE — alerta pulsante en KPI de urgentes
+   ══════════════════════════════════════════ */
+@keyframes alert-pulse-ring {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+  50%      { box-shadow: 0 0 0 14px rgba(239, 68, 68, 0); }
+}
+.alert-pulse { animation: alert-pulse-ring 1.6s ease-out infinite; }
+
+/* ══════════════════════════════════════════
    DARK MODE — diff badge overrides
    ══════════════════════════════════════════ */
 html:not(.light) .dark-diff-pos     { background-color: rgba(6,78,59,0.4) !important; color: #34d399 !important; border-color: #065f46 !important; }

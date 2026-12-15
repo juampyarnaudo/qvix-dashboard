@@ -344,11 +344,24 @@ function TVMode({
   const [listado, setListado] = useState<ListadoFiltro | null>(null);
   const [napExpanded, setNapExpanded] = useState(false);
   const [detalleId, setDetalleId] = useState<number | null>(null);
+  const [cuadrillaFiltro, setCuadrillaFiltro] = useState<string | null>(null);
+  const [urgentPulse, setUrgentPulse] = useState(false);
+  const prevUrgentesRef = useRef<number | null>(null);
   const total     = rows.length;
   const asignados = rows.filter((r) => r.estado_incidencia === 2).length;
   const pendientes= rows.filter((r) => r.estado_incidencia === 1).length;
   const urgentes  = rows.filter((r) => r.dias >= 7).length;
   const viaBot    = rows.filter((r) => esBot(r.atencion)).length;
+
+  useEffect(() => {
+    if (prevUrgentesRef.current !== null && urgentes > prevUrgentesRef.current) {
+      setUrgentPulse(true);
+      const t = setTimeout(() => setUrgentPulse(false), 6000);
+      prevUrgentesRef.current = urgentes;
+      return () => clearTimeout(t);
+    }
+    prevUrgentesRef.current = urgentes;
+  }, [urgentes]);
 
   const listadoRows = useMemo(() => {
     if (listado === "asignados") return rows.filter((r) => r.estado_incidencia === 2);
@@ -367,10 +380,27 @@ function TVMode({
   const maxP = Math.max(...porProblema.map((p) => p.cantidad), 1);
 
   const porCuadrilla = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const r of rows) { if (r.cuadrilla) map.set(r.cuadrilla, (map.get(r.cuadrilla) ?? 0) + 1); }
-    return [...map.entries()].map(([n, c]) => ({ nombre: n, cantidad: c })).sort((a, b) => b.cantidad - a.cantidad);
+    const map = new Map<string, Map<string, number>>();
+    for (const r of rows) {
+      if (!r.cuadrilla) continue;
+      if (!map.has(r.cuadrilla)) map.set(r.cuadrilla, new Map());
+      const sub = map.get(r.cuadrilla)!;
+      const k = r.problema ?? "Sin clasificar";
+      sub.set(k, (sub.get(k) ?? 0) + 1);
+    }
+    return [...map.entries()]
+      .map(([n, sub]) => ({
+        nombre: n,
+        total: [...sub.values()].reduce((a, b) => a + b, 0),
+        problemas: [...sub.entries()].map(([p, c]) => ({ problema: p, cantidad: c })).sort((a, b) => b.cantidad - a.cantidad),
+      }))
+      .sort((a, b) => b.total - a.total);
   }, [rows]);
+
+  const cuadrillaRows = useMemo(
+    () => (cuadrillaFiltro ? rows.filter((r) => r.cuadrilla === cuadrillaFiltro) : []),
+    [rows, cuadrillaFiltro]
+  );
 
   const porNap = useMemo(() => {
     const map = new Map<string, number>();
@@ -389,10 +419,11 @@ function TVMode({
   return (
     <div className="fixed inset-0 z-50 bg-slate-900 text-white flex flex-col overflow-hidden">
       <div className="flex items-center justify-between px-8 py-4 border-b border-slate-800 flex-shrink-0">
-        <p className="text-slate-600 text-xs capitalize">{fecha}</p>
+        <img src="/ultranet.png" alt="Ultranet Analytics" style={{ width: 150 }} className="opacity-90 object-contain" />
         <h1 className="text-3xl font-black text-slate-100 tracking-tight">Sucursal {nombre}</h1>
         <div className="flex items-center gap-4">
           <div className="text-right">
+            <p className="text-slate-600 text-xs capitalize">{fecha}</p>
             <p className={`text-3xl font-mono font-bold text-slate-300 ${isRefreshing ? "opacity-50" : ""}`}>{hora}</p>
             {isRefreshing && <p className="text-[10px] text-slate-600 animate-pulse">Actualizando…</p>}
             {!isRefreshing && lastUpdate && (
@@ -430,14 +461,14 @@ function TVMode({
                 <button
                   key={k.label}
                   onClick={() => setListado(listado === k.key ? null : k.key)}
-                  className={`rounded-2xl p-5 text-center border transition-colors ${
+                  className={`rounded-2xl p-5 text-center border transition-all duration-300 ${
                     listado === k.key
                       ? "border-indigo-500 bg-indigo-950/30"
                       : k.alert && k.value > 0 ? "bg-red-950/30 border-red-700/40 hover:border-red-500" : "bg-slate-800 border-slate-700 hover:border-slate-500"
-                  }`}
+                  } ${k.key === "urgentes" && urgentPulse ? "alert-pulse" : ""}`}
                 >
                   <p className={`text-xs uppercase tracking-widest mb-2 ${k.labelColor}`}>{k.label}</p>
-                  <p className={`text-7xl font-black ${k.color}`}>{k.value}</p>
+                  <p className={`text-7xl font-black transition-opacity duration-500 ${k.color} ${isRefreshing ? "opacity-40" : "opacity-100"}`}>{k.value}</p>
                   {k.sub && <p className="text-xs text-slate-600 mt-2">{k.sub}</p>}
                 </button>
               ))}
@@ -532,7 +563,7 @@ function TVMode({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-4 flex-1 min-h-0">
+            <div className="grid grid-cols-3 gap-4 flex-1 min-h-0">
               <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 overflow-y-auto scroll-subtle">
                 <h3 className="text-base font-semibold text-slate-200 mb-4">Tipos de reclamo</h3>
                 <div className="space-y-4">
@@ -544,32 +575,52 @@ function TVMode({
               <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 overflow-y-auto scroll-subtle">
                 <h3 className="text-base font-semibold text-slate-200 mb-3 flex items-center gap-2">
                   <Users size={16} className="text-cyan-400" /> Reclamos por cuadrilla
+                  <span className="text-xs font-normal text-slate-500 ml-1">{porCuadrilla.length} activas</span>
                 </h3>
-                <div className="space-y-4">
-                  {porCuadrilla.length === 0
-                    ? <p className="text-slate-500 text-sm">Sin cuadrillas asignadas</p>
-                    : porCuadrilla.map((c) => {
-                        const prom = semana?.cuadrillaPromedios?.[c.nombre];
-                        return (
-                          <div key={c.nombre} className="flex flex-col gap-1.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-sm text-slate-200 flex items-center gap-2">
-                                {c.nombre}
-                                {prom != null && <span className="text-[11px] text-slate-500">{prom}d prom.</span>}
-                              </span>
-                              <span className="text-xl font-bold text-cyan-400 flex-shrink-0">{c.cantidad}</span>
-                            </div>
-                            <div className="w-full h-3 bg-slate-700/60 rounded-full overflow-hidden">
-                              <div className="h-full rounded-full bg-cyan-500/80 transition-all" style={{ width: `${pct(c.cantidad, total)}%` }} />
-                            </div>
+                {porCuadrilla.length === 0 ? (
+                  <p className="text-slate-500 text-sm">Sin cuadrillas asignadas</p>
+                ) : (
+                  <div className="flex flex-col gap-2.5">
+                    {porCuadrilla.map((c) => (
+                      <div key={c.nombre}>
+                        <CuadrillaCard nombre={c.nombre} total={c.total}
+                          problemas={c.problemas} totalGeneral={total}
+                          promedioDias={semana?.cuadrillaPromedios?.[c.nombre] ?? null}
+                          selected={cuadrillaFiltro === c.nombre}
+                          onClick={() => setCuadrillaFiltro(cuadrillaFiltro === c.nombre ? null : c.nombre)} />
+                        {cuadrillaFiltro === c.nombre && (
+                          <div className="mt-2 bg-slate-900/70 border border-indigo-700/40 rounded-xl p-2">
+                            {cuadrillaRows.length === 0 ? (
+                              <p className="text-slate-500 text-xs text-center py-2">Sin reclamos</p>
+                            ) : (
+                              <>
+                                <div className="grid grid-cols-[56px_1fr_48px_36px] gap-3 px-2 pb-1 text-[10px] text-slate-500 uppercase tracking-wider">
+                                  <span>Conexión</span>
+                                  <span>Problema</span>
+                                  <span>NAP</span>
+                                  <span className="text-right">Días</span>
+                                </div>
+                                <div className="space-y-1 max-h-48 overflow-y-auto scroll-subtle">
+                                  {cuadrillaRows.map((r) => (
+                                    <button key={r.id_incidencia} onClick={() => setDetalleId(r.id_incidencia)}
+                                      className="w-full grid grid-cols-[56px_1fr_48px_36px] items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-slate-800 transition-colors text-left">
+                                      <span className="font-mono text-xs text-slate-200">{r.conexion}</span>
+                                      <span className="text-xs text-slate-300 truncate">{r.problema ?? "—"}</span>
+                                      <span className="font-mono text-[11px] text-slate-500 truncate">{r.nap || "—"}</span>
+                                      <span className="flex justify-end">{diasBadge(r.dias, true)}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </>
+                            )}
                           </div>
-                        );
-                      })}
-                </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            </div>
-
-            <div className="bg-slate-800 border border-slate-700 rounded-2xl px-5 py-3 flex-shrink-0">
+              <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 overflow-y-auto scroll-subtle">
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-sm font-semibold text-slate-300 flex items-center gap-2">
                     <Network size={14} className="text-indigo-400" />
@@ -579,16 +630,16 @@ function TVMode({
                 </div>
                 {porNap.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
-                    {(napExpanded ? porNap : porNap.slice(0, 5)).map((n) => (
-                      <span key={n.nap} className="flex items-center justify-between gap-3 min-w-[110px] px-3 py-2 bg-slate-900/60 border border-slate-700 rounded-xl text-sm">
-                        <span className="font-mono text-slate-300">{n.nap}</span>
+                    {(napExpanded ? porNap : porNap.slice(0, 18)).map((n) => (
+                      <span key={n.nap} className={`flex items-center justify-between gap-3 min-w-[110px] px-3 py-2 rounded-xl text-sm border ${n.cantidad >= 2 ? "bg-red-950/40 border-red-700/60" : "bg-slate-900/60 border-slate-700"}`}>
+                        <span className={`font-mono ${n.cantidad >= 2 ? "text-red-300" : "text-slate-300"}`}>{n.nap}</span>
                         <span className="font-bold text-red-400">{n.cantidad}</span>
                       </span>
                     ))}
-                    {porNap.length > 5 && (
+                    {porNap.length > 18 && (
                       <button onClick={() => setNapExpanded((v) => !v)}
                         className="flex items-center px-3 py-2 bg-slate-900/40 border border-slate-800 hover:border-slate-600 rounded-xl text-sm text-slate-500 hover:text-slate-300 transition-colors">
-                        {napExpanded ? "Ver menos" : `+${porNap.length - 5} NAPs`}
+                        {napExpanded ? "Ver menos" : `+${porNap.length - 18} NAPs`}
                       </button>
                     )}
                   </div>
@@ -596,6 +647,7 @@ function TVMode({
                   <p className="text-slate-600 text-sm">Ningún NAP con reclamos de Sin Servicio</p>
                 )}
               </div>
+            </div>
           </div>
         )}
       </div>
@@ -986,8 +1038,8 @@ export default function ReclamosSucursalDashboard({
               </div>
             )}
 
-            {/* Tipos + Cuadrillas */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Tipos + Cuadrillas + NAP */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5">
                 <h3 className="text-sm font-semibold text-slate-200 mb-4">Tipos de reclamo</h3>
                 <div className="space-y-4">
@@ -1020,21 +1072,19 @@ export default function ReclamosSucursalDashboard({
                               <p className="text-slate-500 text-xs text-center py-2">Sin reclamos</p>
                             ) : (
                               <>
-                                <div className="grid grid-cols-[56px_1fr_72px_64px_36px] gap-3 px-2 pb-1 text-[10px] text-slate-500 uppercase tracking-wider">
+                                <div className="grid grid-cols-[56px_1fr_48px_36px] gap-3 px-2 pb-1 text-[10px] text-slate-500 uppercase tracking-wider">
                                   <span>Conexión</span>
                                   <span>Problema</span>
                                   <span>NAP</span>
-                                  <span className="text-right">Fecha</span>
                                   <span className="text-right">Días</span>
                                 </div>
                                 <div className="space-y-1 max-h-48 overflow-y-auto scroll-subtle">
                                   {cuadrillaRows.map((r) => (
                                     <button key={r.id_incidencia} onClick={() => setDetalleId(r.id_incidencia)}
-                                      className="w-full grid grid-cols-[56px_1fr_72px_64px_36px] items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-slate-800 transition-colors text-left">
+                                      className="w-full grid grid-cols-[56px_1fr_48px_36px] items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-slate-800 transition-colors text-left">
                                       <span className="font-mono text-xs text-slate-200">{r.conexion}</span>
                                       <span className="text-xs text-slate-300 truncate">{r.problema ?? "—"}</span>
                                       <span className="font-mono text-[11px] text-slate-500 truncate">{r.nap || "—"}</span>
-                                      <span className="text-[11px] text-slate-500 text-right">{r.fecha}</span>
                                       <span className="flex justify-end">{diasBadge(r.dias, true)}</span>
                                     </button>
                                   ))}
@@ -1046,6 +1096,33 @@ export default function ReclamosSucursalDashboard({
                       </div>
                     ))}
                   </div>
+                )}
+              </div>
+
+              <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                    <Network size={15} className="text-indigo-400" /> NAPs con reclamos sin servicio
+                  </h3>
+                  <span className="text-2xl font-black text-red-400">{porNap.length}</span>
+                </div>
+                {porNap.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {(napExpanded ? porNap : porNap.slice(0, 18)).map((n) => (
+                      <span key={n.nap} className={`flex items-center justify-between gap-3 min-w-[110px] px-3 py-2 rounded-xl text-sm border ${n.cantidad >= 2 ? "bg-red-950/40 border-red-700/60" : "bg-slate-900/60 border-slate-700"}`}>
+                        <span className={`font-mono ${n.cantidad >= 2 ? "text-red-300" : "text-slate-300"}`}>{n.nap}</span>
+                        <span className="font-bold text-red-400">{n.cantidad}</span>
+                      </span>
+                    ))}
+                    {porNap.length > 18 && (
+                      <button onClick={() => setNapExpanded((v) => !v)}
+                        className="flex items-center px-3 py-2 bg-slate-900/40 border border-slate-800 hover:border-slate-600 rounded-xl text-sm text-slate-500 hover:text-slate-300 transition-colors">
+                        {napExpanded ? "Ver menos" : `+${porNap.length - 18} NAPs`}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-slate-500 text-sm">Ningún NAP con reclamos de Sin Servicio</p>
                 )}
               </div>
             </div>
@@ -1077,34 +1154,6 @@ export default function ReclamosSucursalDashboard({
                 </div>
               </div>
             )}
-
-            {/* NAP sin servicio */}
-            <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
-                    <Network size={15} className="text-indigo-400" /> NAPs con reclamos sin servicio
-                  </h3>
-                  <span className="text-2xl font-black text-red-400">{porNap.length}</span>
-                </div>
-                {porNap.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {(napExpanded ? porNap : porNap.slice(0, 5)).map((n) => (
-                      <span key={n.nap} className="flex items-center justify-between gap-3 min-w-[110px] px-3 py-2 bg-slate-900/60 border border-slate-700 rounded-xl text-sm">
-                        <span className="font-mono text-slate-300">{n.nap}</span>
-                        <span className="font-bold text-red-400">{n.cantidad}</span>
-                      </span>
-                    ))}
-                    {porNap.length > 5 && (
-                      <button onClick={() => setNapExpanded((v) => !v)}
-                        className="flex items-center px-3 py-2 bg-slate-900/40 border border-slate-800 hover:border-slate-600 rounded-xl text-sm text-slate-500 hover:text-slate-300 transition-colors">
-                        {napExpanded ? "Ver menos" : `+${porNap.length - 5} NAPs`}
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-slate-500 text-sm">Ningún NAP con reclamos de Sin Servicio</p>
-                )}
-              </div>
         </>
       </div>
       {detalleId !== null && <ReclamoDetalleModal idIncidencia={detalleId} onClose={() => setDetalleId(null)} />}
