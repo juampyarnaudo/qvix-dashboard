@@ -533,36 +533,6 @@ function TVMode({
               </div>
             )}
 
-            {semana && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-shrink-0">
-                <div className={`rounded-xl px-4 py-2.5 border ${semana.cerradosEstaSemana >= semana.cerradosSemanaAnterior ? "bg-emerald-950/30 border-emerald-800/40" : "bg-slate-800 border-slate-700"}`}>
-                  <p className="text-[11px] text-emerald-600 uppercase tracking-wider">Cerrados semana</p>
-                  <p className="text-2xl font-bold text-emerald-400">{semana.cerradosEstaSemana}</p>
-                  {semana.cerradosSemanaAnterior > 0 && <p className="text-[11px] text-slate-600">ant. {semana.cerradosSemanaAnterior}</p>}
-                </div>
-                <div className="bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5">
-                  <p className="text-[11px] text-sky-600 uppercase tracking-wider">Nuevos semana</p>
-                  <p className="text-2xl font-bold text-sky-400">{semana.nuevosEstaSemana}</p>
-                  {semana.nuevosSemanaAnterior > 0 && <p className="text-[11px] text-slate-600">ant. {semana.nuevosSemanaAnterior}</p>}
-                </div>
-                <div className="bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5">
-                  <p className="text-[11px] text-slate-500 uppercase tracking-wider">Problema frecuente</p>
-                  {semana.problemaFrecuente
-                    ? <p className="text-sm font-semibold text-slate-200 leading-tight line-clamp-2 mt-0.5">{semana.problemaFrecuente.problema}</p>
-                    : <p className="text-slate-500 text-sm">—</p>}
-                </div>
-                {(() => {
-                  const masAnt = rows.length > 0 ? Math.max(...rows.map((r) => r.dias)) : 0;
-                  return (
-                    <div className={`rounded-xl px-4 py-2.5 border ${masAnt >= 7 ? "bg-red-950/30 border-red-800/40" : "bg-slate-800 border-slate-700"}`}>
-                      <p className="text-[11px] text-slate-500 uppercase tracking-wider">Más antiguo</p>
-                      <p className={`text-2xl font-bold ${masAnt >= 7 ? "text-red-400" : masAnt >= 3 ? "text-amber-400" : "text-slate-300"}`}>{masAnt > 0 ? `${masAnt}d` : "—"}</p>
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
-
             <div className="grid grid-cols-3 gap-4 flex-1 min-h-0">
               <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 overflow-y-auto scroll-subtle">
                 <h3 className="text-base font-semibold text-slate-200 mb-4">Tipos de reclamo</h3>
@@ -648,6 +618,36 @@ function TVMode({
                 )}
               </div>
             </div>
+
+            {semana && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-shrink-0">
+                <div className={`rounded-xl px-4 py-2.5 border ${semana.cerradosEstaSemana >= semana.cerradosSemanaAnterior ? "bg-emerald-950/30 border-emerald-800/40" : "bg-slate-800 border-slate-700"}`}>
+                  <p className="text-[11px] text-emerald-600 uppercase tracking-wider">Cerrados semana</p>
+                  <p className="text-2xl font-bold text-emerald-400">{semana.cerradosEstaSemana}</p>
+                  {semana.cerradosSemanaAnterior > 0 && <p className="text-[11px] text-slate-600">ant. {semana.cerradosSemanaAnterior}</p>}
+                </div>
+                <div className="bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5">
+                  <p className="text-[11px] text-sky-600 uppercase tracking-wider">Nuevos semana</p>
+                  <p className="text-2xl font-bold text-sky-400">{semana.nuevosEstaSemana}</p>
+                  {semana.nuevosSemanaAnterior > 0 && <p className="text-[11px] text-slate-600">ant. {semana.nuevosSemanaAnterior}</p>}
+                </div>
+                <div className="bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5">
+                  <p className="text-[11px] text-slate-500 uppercase tracking-wider">Problema frecuente</p>
+                  {semana.problemaFrecuente
+                    ? <p className="text-sm font-semibold text-slate-200 leading-tight line-clamp-2 mt-0.5">{semana.problemaFrecuente.problema}</p>
+                    : <p className="text-slate-500 text-sm">—</p>}
+                </div>
+                {(() => {
+                  const masAnt = rows.length > 0 ? Math.max(...rows.map((r) => r.dias)) : 0;
+                  return (
+                    <div className={`rounded-xl px-4 py-2.5 border ${masAnt >= 7 ? "bg-red-950/30 border-red-800/40" : "bg-slate-800 border-slate-700"}`}>
+                      <p className="text-[11px] text-slate-500 uppercase tracking-wider">Más antiguo</p>
+                      <p className={`text-2xl font-bold ${masAnt >= 7 ? "text-red-400" : masAnt >= 3 ? "text-amber-400" : "text-slate-300"}`}>{masAnt > 0 ? `${masAnt}d` : "—"}</p>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -987,57 +987,6 @@ export default function ReclamosSucursalDashboard({
               </div>
             )}
 
-            {/* Mini estadísticas semanales */}
-            {semanaLoading ? (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[...Array(4)].map((_, i) => (
-                  <div key={i} className="h-16 bg-slate-800/50 border border-slate-700/50 rounded-xl animate-pulse" />
-                ))}
-              </div>
-            ) : semana && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-
-                {/* 1. Cerrados esta semana */}
-                <div className={`rounded-xl px-4 py-3 border ${semana.cerradosEstaSemana >= semana.cerradosSemanaAnterior ? "bg-emerald-950/30 border-emerald-800/40" : "bg-slate-800 border-slate-700"}`}>
-                  <p className="text-[11px] text-emerald-600 uppercase tracking-wider leading-tight">Cerrados esta semana</p>
-                  <p className="text-2xl font-bold text-emerald-400 mt-0.5">{semana.cerradosEstaSemana}</p>
-                  {semana.cerradosSemanaAnterior > 0 && (
-                    <p className="text-[11px] text-slate-600 mt-0.5">ant. {semana.cerradosSemanaAnterior}</p>
-                  )}
-                </div>
-
-                {/* 2. Nuevos esta semana */}
-                <div className="bg-slate-800 border border-slate-700 rounded-xl px-4 py-3">
-                  <p className="text-[11px] text-sky-600 uppercase tracking-wider leading-tight">Nuevos esta semana</p>
-                  <p className="text-2xl font-bold text-sky-400 mt-0.5">{semana.nuevosEstaSemana}</p>
-                  {semana.nuevosSemanaAnterior > 0 && (
-                    <p className="text-[11px] text-slate-600 mt-0.5">ant. {semana.nuevosSemanaAnterior}</p>
-                  )}
-                </div>
-
-                {/* 3. Problema más frecuente */}
-                <div className="bg-slate-800 border border-slate-700 rounded-xl px-4 py-3">
-                  <p className="text-[11px] text-slate-500 uppercase tracking-wider leading-tight">Problema frecuente</p>
-                  {semana.problemaFrecuente ? (
-                    <>
-                      <p className="text-sm font-semibold text-slate-200 mt-0.5 leading-tight line-clamp-2">{semana.problemaFrecuente.problema}</p>
-                      <p className="text-[11px] text-slate-600 mt-0.5">{semana.problemaFrecuente.cantidad} casos</p>
-                    </>
-                  ) : <p className="text-slate-500 text-sm mt-0.5">—</p>}
-                </div>
-
-                {/* 5. Reclamo más antiguo */}
-                <div className={`rounded-xl px-4 py-3 border ${masAntiguo >= 7 ? "bg-red-950/30 border-red-800/40" : "bg-slate-800 border-slate-700"}`}>
-                  <p className="text-[11px] text-slate-500 uppercase tracking-wider leading-tight">Más antiguo activo</p>
-                  <p className={`text-2xl font-bold mt-0.5 ${masAntiguo >= 7 ? "text-red-400" : masAntiguo >= 3 ? "text-amber-400" : "text-slate-300"}`}>
-                    {masAntiguo > 0 ? `${masAntiguo}d` : "—"}
-                  </p>
-                  <p className="text-[11px] text-slate-600 mt-0.5">sin cerrar</p>
-                </div>
-
-              </div>
-            )}
-
             {/* Tipos + Cuadrillas + NAP */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5">
@@ -1152,6 +1101,57 @@ export default function ReclamosSucursalDashboard({
                     </div>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* Mini estadísticas semanales */}
+            {semanaLoading ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {[...Array(4)].map((_, i) => (
+                  <div key={i} className="h-16 bg-slate-800/50 border border-slate-700/50 rounded-xl animate-pulse" />
+                ))}
+              </div>
+            ) : semana && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+
+                {/* 1. Cerrados esta semana */}
+                <div className={`rounded-xl px-4 py-3 border ${semana.cerradosEstaSemana >= semana.cerradosSemanaAnterior ? "bg-emerald-950/30 border-emerald-800/40" : "bg-slate-800 border-slate-700"}`}>
+                  <p className="text-[11px] text-emerald-600 uppercase tracking-wider leading-tight">Cerrados esta semana</p>
+                  <p className="text-2xl font-bold text-emerald-400 mt-0.5">{semana.cerradosEstaSemana}</p>
+                  {semana.cerradosSemanaAnterior > 0 && (
+                    <p className="text-[11px] text-slate-600 mt-0.5">ant. {semana.cerradosSemanaAnterior}</p>
+                  )}
+                </div>
+
+                {/* 2. Nuevos esta semana */}
+                <div className="bg-slate-800 border border-slate-700 rounded-xl px-4 py-3">
+                  <p className="text-[11px] text-sky-600 uppercase tracking-wider leading-tight">Nuevos esta semana</p>
+                  <p className="text-2xl font-bold text-sky-400 mt-0.5">{semana.nuevosEstaSemana}</p>
+                  {semana.nuevosSemanaAnterior > 0 && (
+                    <p className="text-[11px] text-slate-600 mt-0.5">ant. {semana.nuevosSemanaAnterior}</p>
+                  )}
+                </div>
+
+                {/* 3. Problema más frecuente */}
+                <div className="bg-slate-800 border border-slate-700 rounded-xl px-4 py-3">
+                  <p className="text-[11px] text-slate-500 uppercase tracking-wider leading-tight">Problema frecuente</p>
+                  {semana.problemaFrecuente ? (
+                    <>
+                      <p className="text-sm font-semibold text-slate-200 mt-0.5 leading-tight line-clamp-2">{semana.problemaFrecuente.problema}</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">{semana.problemaFrecuente.cantidad} casos</p>
+                    </>
+                  ) : <p className="text-slate-500 text-sm mt-0.5">—</p>}
+                </div>
+
+                {/* 5. Reclamo más antiguo */}
+                <div className={`rounded-xl px-4 py-3 border ${masAntiguo >= 7 ? "bg-red-950/30 border-red-800/40" : "bg-slate-800 border-slate-700"}`}>
+                  <p className="text-[11px] text-slate-500 uppercase tracking-wider leading-tight">Más antiguo activo</p>
+                  <p className={`text-2xl font-bold mt-0.5 ${masAntiguo >= 7 ? "text-red-400" : masAntiguo >= 3 ? "text-amber-400" : "text-slate-300"}`}>
+                    {masAntiguo > 0 ? `${masAntiguo}d` : "—"}
+                  </p>
+                  <p className="text-[11px] text-slate-600 mt-0.5">sin cerrar</p>
+                </div>
+
               </div>
             )}
         </>
