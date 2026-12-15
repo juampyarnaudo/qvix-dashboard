@@ -4,7 +4,7 @@ import {
   ChevronLeft, Loader2, AlertCircle, X,
   Clock, Users, Network, CheckCircle2,
   RefreshCw, Maximize2, Minimize2, TrendingUp, TrendingDown,
-  Bell, Bot,
+  Bell, Bot, Wrench, UserCheck, ShieldAlert,
   WifiOff, Signal, Router, Tv, Search, Gauge, Cable, Zap, ArrowDownToLine, HelpCircle,
 } from "lucide-react";
 import type { ComponentType, CSSProperties } from "react";
@@ -139,6 +139,119 @@ function Delta({ prev, curr, inverse = false }: { prev: number; curr: number; in
       {diff > 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
       {diff > 0 ? `+${diff}` : diff}
     </span>
+  );
+}
+
+// Cuenta regresiva/ascendente suave entre el valor anterior y el nuevo (ease-out, ~500ms).
+function useAnimatedNumber(value: number, duration = 500) {
+  const [display, setDisplay] = useState(value);
+  const displayRef = useRef(value);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (displayRef.current === value) return;
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    const from = displayRef.current;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next = Math.round(from + (value - from) * eased);
+      displayRef.current = next;
+      setDisplay(next);
+      rafRef.current = t < 1 ? requestAnimationFrame(step) : null;
+    };
+    rafRef.current = requestAnimationFrame(step);
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, [value, duration]);
+
+  return display;
+}
+
+// Color de acento fijo por indicador, para el resplandor y el "+N" que se funden al cambiar.
+const KPI_ACCENT: Record<ListadoFiltro, string> = {
+  total: "text-slate-300",
+  asignados: "text-emerald-400",
+  pendientes: "text-amber-400",
+  urgentes: "text-red-400",
+  bot: "text-sky-400",
+};
+
+function KpiTile({
+  tileKey, label, value, color, labelColor, icon: Icon, iconBg, sub,
+  selected, alert = false, onClick, size = "normal", prevVal, inverse = false, dimmed = false,
+}: {
+  tileKey: ListadoFiltro;
+  label: string;
+  value: number;
+  color: string;
+  labelColor: string;
+  icon: ComponentType<{ size?: number }>;
+  iconBg: string;
+  sub?: string;
+  selected: boolean;
+  alert?: boolean;
+  onClick: () => void;
+  size?: "tv" | "normal";
+  prevVal?: number;
+  inverse?: boolean;
+  dimmed?: boolean;
+}) {
+  const displayValue = useAnimatedNumber(value, 500);
+  const prevValueRef = useRef(value);
+  const firstRunRef = useRef(true);
+  const [changeToken, setChangeToken] = useState(0);
+  const [diff, setDiff] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (firstRunRef.current) {
+      firstRunRef.current = false;
+      prevValueRef.current = value;
+      return;
+    }
+    if (value === prevValueRef.current) return;
+    setDiff(value - prevValueRef.current);
+    prevValueRef.current = value;
+    setChangeToken((t) => t + 1);
+    const timer = setTimeout(() => setDiff(null), 1500);
+    return () => clearTimeout(timer);
+  }, [value]);
+
+  return (
+    <button
+      onClick={onClick}
+      className={`relative rounded-2xl p-5 text-center border transition-all duration-300 ${
+        selected
+          ? "border-indigo-500 bg-indigo-950/30"
+          : alert && value > 0 ? "bg-red-950/30 border-red-700/40 hover:border-red-500" : "bg-slate-800 border-slate-700 hover:border-slate-500"
+      }`}
+    >
+      {changeToken > 0 && (
+        <div key={changeToken} className={`pointer-events-none absolute inset-0 rounded-2xl kpi-flash-${tileKey}`} />
+      )}
+      <div className={`inline-flex items-center justify-center w-9 h-9 rounded-xl mb-2 ${iconBg}`}>
+        <Icon size={18} />
+      </div>
+      <p className={`text-xs uppercase tracking-widest mb-2 ${labelColor}`}>{label}</p>
+      <p className={`${size === "tv" ? "text-7xl" : "text-4xl"} font-black tabular-nums transition-opacity duration-500 ${color} ${dimmed ? "opacity-40" : "opacity-100"}`}>
+        {displayValue}
+      </p>
+      {diff !== null && (
+        <span key={`d${changeToken}`} className={`pointer-events-none absolute top-2.5 right-3 text-xs font-bold kpi-delta ${KPI_ACCENT[tileKey]}`}>
+          {diff > 0 ? `+${diff}` : diff}
+        </span>
+      )}
+      {size === "normal" ? (
+        <div className="flex items-center justify-center gap-2 mt-1 min-h-[20px]">
+          {sub && <p className="text-xs text-slate-500">{sub}</p>}
+          {prevVal !== undefined && <Delta prev={prevVal} curr={value} inverse={inverse} />}
+        </div>
+      ) : (
+        sub ? <p className="text-xs text-slate-600 mt-2">{sub}</p> : null
+      )}
+    </button>
   );
 }
 
@@ -345,23 +458,11 @@ function TVMode({
   const [napExpanded, setNapExpanded] = useState(false);
   const [detalleId, setDetalleId] = useState<number | null>(null);
   const [cuadrillaFiltro, setCuadrillaFiltro] = useState<string | null>(null);
-  const [urgentPulse, setUrgentPulse] = useState(false);
-  const prevUrgentesRef = useRef<number | null>(null);
   const total     = rows.length;
   const asignados = rows.filter((r) => r.estado_incidencia === 2).length;
   const pendientes= rows.filter((r) => r.estado_incidencia === 1).length;
   const urgentes  = rows.filter((r) => r.dias >= 7).length;
   const viaBot    = rows.filter((r) => esBot(r.atencion)).length;
-
-  useEffect(() => {
-    if (prevUrgentesRef.current !== null && urgentes > prevUrgentesRef.current) {
-      setUrgentPulse(true);
-      const t = setTimeout(() => setUrgentPulse(false), 6000);
-      prevUrgentesRef.current = urgentes;
-      return () => clearTimeout(t);
-    }
-    prevUrgentesRef.current = urgentes;
-  }, [urgentes]);
 
   const listadoRows = useMemo(() => {
     if (listado === "asignados") return rows.filter((r) => r.estado_incidencia === 2);
@@ -452,25 +553,15 @@ function TVMode({
           <div className="flex-1 flex flex-col gap-5 min-h-0">
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 flex-shrink-0">
               {[
-                { key: "total" as const, label: "Total activos", value: total, color: "text-slate-100",   labelColor: "text-slate-500" },
-                { key: "asignados" as const, label: "Asignados", value: asignados, color: "text-emerald-400", labelColor: "text-emerald-600", sub: `${pct(asignados, total)}%` },
-                { key: "pendientes" as const, label: "Pendientes", value: pendientes, color: pendientes > 0 ? "text-amber-400" : "text-slate-500", labelColor: "text-amber-600" },
-                { key: "urgentes" as const, label: "Urgentes +7d", value: urgentes, color: urgentes > 0 ? "text-red-400" : "text-slate-500", labelColor: urgentes > 0 ? "text-red-500" : "text-slate-500", alert: urgentes > 0 },
-                { key: "bot" as const, label: "Vía Bot", value: viaBot, color: "text-sky-400", labelColor: "text-sky-600", sub: `${pct(viaBot, total)}%` },
+                { tileKey: "total" as const, label: "Total activos", value: total, color: "text-slate-100",   labelColor: "text-slate-500", icon: Wrench, iconBg: "bg-slate-700/40 text-slate-300" },
+                { tileKey: "asignados" as const, label: "Asignados", value: asignados, color: "text-emerald-400", labelColor: "text-emerald-600", sub: `${pct(asignados, total)}%`, icon: UserCheck, iconBg: "bg-emerald-500/10 text-emerald-400" },
+                { tileKey: "pendientes" as const, label: "Pendientes", value: pendientes, color: pendientes > 0 ? "text-amber-400" : "text-slate-500", labelColor: "text-amber-600", icon: Clock, iconBg: pendientes > 0 ? "bg-amber-500/10 text-amber-400" : "bg-slate-700/40 text-slate-400" },
+                { tileKey: "urgentes" as const, label: "Urgentes +7d", value: urgentes, color: urgentes > 0 ? "text-red-400" : "text-slate-500", labelColor: urgentes > 0 ? "text-red-500" : "text-slate-500", alert: urgentes > 0, icon: ShieldAlert, iconBg: urgentes > 0 ? "bg-red-500/10 text-red-400" : "bg-emerald-500/10 text-emerald-400" },
+                { tileKey: "bot" as const, label: "Vía Bot", value: viaBot, color: "text-sky-400", labelColor: "text-sky-600", sub: `${pct(viaBot, total)}%`, icon: Bot, iconBg: "bg-sky-500/10 text-sky-400" },
               ].map((k) => (
-                <button
-                  key={k.label}
-                  onClick={() => setListado(listado === k.key ? null : k.key)}
-                  className={`rounded-2xl p-5 text-center border transition-all duration-300 ${
-                    listado === k.key
-                      ? "border-indigo-500 bg-indigo-950/30"
-                      : k.alert && k.value > 0 ? "bg-red-950/30 border-red-700/40 hover:border-red-500" : "bg-slate-800 border-slate-700 hover:border-slate-500"
-                  } ${k.key === "urgentes" && urgentPulse ? "alert-pulse" : ""}`}
-                >
-                  <p className={`text-xs uppercase tracking-widest mb-2 ${k.labelColor}`}>{k.label}</p>
-                  <p className={`text-7xl font-black transition-opacity duration-500 ${k.color} ${isRefreshing ? "opacity-40" : "opacity-100"}`}>{k.value}</p>
-                  {k.sub && <p className="text-xs text-slate-600 mt-2">{k.sub}</p>}
-                </button>
+                <KpiTile key={k.tileKey} {...k} size="tv" dimmed={isRefreshing}
+                  selected={listado === k.tileKey}
+                  onClick={() => setListado(listado === k.tileKey ? null : k.tileKey)} />
               ))}
             </div>
 
@@ -902,28 +993,15 @@ export default function ReclamosSucursalDashboard({
           {/* KPIs con deltas */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
               {[
-                { key: "total" as const,      label: "Total activos",  value: total,      color: "text-slate-100",   labelColor: "text-slate-400",   prevVal: prev?.total,      inverse: true },
-                { key: "asignados" as const,  label: "Asignados",      value: asignados,  color: "text-emerald-400", labelColor: "text-emerald-600", prevVal: prev?.asignados,  inverse: false, sub: `${pct(asignados, total)}% del total` },
-                { key: "pendientes" as const, label: "Pendientes",     value: pendientes, color: pendientes > 0 ? "text-amber-400" : "text-slate-500", labelColor: "text-amber-600", prevVal: prev?.pendientes, inverse: true },
-                { key: "urgentes" as const,   label: "Urgentes +7d",   value: urgentes,   color: urgentes > 0 ? "text-red-400" : "text-slate-500", labelColor: urgentes > 0 ? "text-red-500" : "text-slate-500", prevVal: prev?.urgentes, inverse: true, alert: urgentes > 0 },
-                { key: "bot" as const,        label: "Vía Bot",        value: viaBot,     color: "text-sky-400",     labelColor: "text-sky-600",     prevVal: prev?.viaBot,     inverse: false, sub: `${pct(viaBot, total)}% del total` },
+                { tileKey: "total" as const,      label: "Total activos",  value: total,      color: "text-slate-100",   labelColor: "text-slate-400",   prevVal: prev?.total,      inverse: true, icon: Wrench, iconBg: "bg-slate-700/40 text-slate-300" },
+                { tileKey: "asignados" as const,  label: "Asignados",      value: asignados,  color: "text-emerald-400", labelColor: "text-emerald-600", prevVal: prev?.asignados,  inverse: false, sub: `${pct(asignados, total)}% del total`, icon: UserCheck, iconBg: "bg-emerald-500/10 text-emerald-400" },
+                { tileKey: "pendientes" as const, label: "Pendientes",     value: pendientes, color: pendientes > 0 ? "text-amber-400" : "text-slate-500", labelColor: "text-amber-600", prevVal: prev?.pendientes, inverse: true, icon: Clock, iconBg: pendientes > 0 ? "bg-amber-500/10 text-amber-400" : "bg-slate-700/40 text-slate-400" },
+                { tileKey: "urgentes" as const,   label: "Urgentes +7d",   value: urgentes,   color: urgentes > 0 ? "text-red-400" : "text-slate-500", labelColor: urgentes > 0 ? "text-red-500" : "text-slate-500", prevVal: prev?.urgentes, inverse: true, alert: urgentes > 0, icon: ShieldAlert, iconBg: urgentes > 0 ? "bg-red-500/10 text-red-400" : "bg-emerald-500/10 text-emerald-400" },
+                { tileKey: "bot" as const,        label: "Vía Bot",        value: viaBot,     color: "text-sky-400",     labelColor: "text-sky-600",     prevVal: prev?.viaBot,     inverse: false, sub: `${pct(viaBot, total)}% del total`, icon: Bot, iconBg: "bg-sky-500/10 text-sky-400" },
               ].map((k) => (
-                <button
-                  key={k.label}
-                  onClick={() => { setListado(listado === k.key ? null : k.key); setCuadrillaFiltro(null); }}
-                  className={`rounded-2xl p-5 text-center border transition-colors ${
-                    listado === k.key
-                      ? "border-indigo-500 bg-indigo-950/30"
-                      : k.alert && k.value > 0 ? "bg-red-950/30 border-red-700/40 hover:border-red-500" : "bg-slate-800 border-slate-700 hover:border-slate-500"
-                  }`}
-                >
-                  <p className={`text-xs uppercase tracking-widest mb-2 ${k.labelColor}`}>{k.label}</p>
-                  <p className={`text-4xl font-black ${k.color}`}>{k.value}</p>
-                  <div className="flex items-center justify-center gap-2 mt-1 min-h-[20px]">
-                    {k.sub && <p className="text-xs text-slate-500">{k.sub}</p>}
-                    {k.prevVal !== undefined && <Delta prev={k.prevVal} curr={k.value} inverse={k.inverse} />}
-                  </div>
-                </button>
+                <KpiTile key={k.tileKey} {...k} size="normal"
+                  selected={listado === k.tileKey}
+                  onClick={() => { setListado(listado === k.tileKey ? null : k.tileKey); setCuadrillaFiltro(null); }} />
               ))}
             </div>
 
