@@ -51,7 +51,9 @@ export async function GET(req: NextRequest) {
         ih.id_usuario                                                            AS usuario_id,
         u.desc_usr                                                               AS usuario_carga,
         ih.observaciones,
-        ih.atencion
+        ih.atencion,
+        TRY_CAST(i2.latitud  AS FLOAT)                                           AS lat,
+        TRY_CAST(i2.longitud AS FLOAT)                                           AS lng
       FROM incidencias_header ih WITH (NOLOCK)
       LEFT JOIN incidencias_detalle id     WITH (NOLOCK) ON id.id_incidencia  = ih.id_incidencia
       OUTER APPLY (
@@ -64,6 +66,8 @@ export async function GET(req: NextRequest) {
       LEFT JOIN cuadrillas cu              WITH (NOLOCK) ON cu.id_cuadrilla   = vos.id_cuadrilla
       LEFT JOIN conexiones_referencia cr   WITH (NOLOCK) ON cr.id_conexion    = ih.id_conexion
       LEFT JOIN usuarios u                 WITH (NOLOCK) ON u.id_usuario       = ih.id_usuario
+      LEFT JOIN Conexiones c2              WITH (NOLOCK) ON c2.id_conexion    = ih.id_conexion
+      LEFT JOIN inmuebles i2               WITH (NOLOCK) ON i2.id_inmueble    = c2.id_inmueble
       WHERE ih.tipo_incidencia = 2
         AND ih.estado_incidencia IN (1, 2)
         AND id.cod_sucursal ${sucursalClause}

@@ -120,6 +120,24 @@ html.light .scroll-subtle { scrollbar-color: #cbd5e1 transparent; }
 }
 .kpi-delta { animation: kpi-delta 1.5s ease-out forwards; }
 
+/* Halo pulsante detrás de los puntos del mapa de reclamos.
+   Leaflet dibuja el CircleMarker como un <path> (no un <circle>), por eso el radio
+   "r" no es animable por CSS: se escala con transform en su lugar. */
+@keyframes mapa-punto-pulse {
+  0%   { transform: scale(1); stroke-opacity: 0.75; }
+  100% { transform: scale(2.3); stroke-opacity: 0; }
+}
+.mapa-punto-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mapa-punto-pulse 2.6s ease-out infinite;
+  pointer-events: none;
+}
+.mapa-punto-pulse-d0 { animation-delay: 0s; }
+.mapa-punto-pulse-d1 { animation-delay: 0.8s; }
+.mapa-punto-pulse-d2 { animation-delay: 1.6s; }
+.mapa-punto-pulse-d3 { animation-delay: 2.4s; }
+
 /* ══════════════════════════════════════════
    DARK MODE — diff badge overrides
    ══════════════════════════════════════════ */
