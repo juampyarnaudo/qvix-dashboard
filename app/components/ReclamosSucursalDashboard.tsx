@@ -6,6 +6,7 @@ import {
   RefreshCw, Maximize2, Minimize2, TrendingUp, TrendingDown,
   Bell, Bot, Wrench, UserCheck, ShieldAlert,
   WifiOff, Signal, Router, Tv, Search, Gauge, Cable, Zap, ArrowDownToLine, HelpCircle,
+  Sun, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning,
 } from "lucide-react";
 import type { ComponentType, CSSProperties } from "react";
 
@@ -13,6 +14,52 @@ const SUCURSALES: Record<number, string> = {
   1: "Chumbicha", 4: "Valle Viejo",
   5: "Tinogasta", 6: "Rodeo", 7: "La Puerta", 8: "Fiambalá",
 };
+
+// Coordenadas aproximadas de cada localidad (Catamarca), para el clima del modo TV.
+const SUCURSAL_COORDS: Record<string, { lat: number; lon: number }> = {
+  "Chumbicha": { lat: -28.87, lon: -66.23 },
+  "Valle Viejo": { lat: -28.42, lon: -65.77 },
+  "Tinogasta": { lat: -28.07, lon: -67.57 },
+  "Rodeo": { lat: -28.35, lon: -65.70 },
+  "La Puerta": { lat: -28.50, lon: -65.83 },
+  "Fiambalá": { lat: -27.68, lon: -67.62 },
+};
+
+// Códigos WMO (Open-Meteo) → ícono representativo.
+function climaIcono(code: number | null): ComponentType<{ size?: number; className?: string }> {
+  if (code === null) return Cloud;
+  if (code === 0) return Sun;
+  if (code === 1 || code === 2) return CloudSun;
+  if (code === 3) return Cloud;
+  if (code === 45 || code === 48) return CloudFog;
+  if ([51, 53, 55, 56, 57].includes(code)) return CloudDrizzle;
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return CloudRain;
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return CloudSnow;
+  if ([95, 96, 99].includes(code)) return CloudLightning;
+  return Cloud;
+}
+
+function useClima(nombreSucursal: string) {
+  const [clima, setClima] = useState<{ temp: number | null; code: number | null }>({ temp: null, code: null });
+  useEffect(() => {
+    const coords = SUCURSAL_COORDS[nombreSucursal];
+    if (!coords) return;
+    let cancelled = false;
+    const fetchClima = () => {
+      fetch(`https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current=temperature_2m,weather_code&timezone=auto`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (cancelled) return;
+          setClima({ temp: d?.current?.temperature_2m ?? null, code: d?.current?.weather_code ?? null });
+        })
+        .catch(() => {});
+    };
+    fetchClima();
+    const t = setInterval(fetchClima, 15 * 60 * 1000);
+    return () => { cancelled = true; clearInterval(t); };
+  }, [nombreSucursal]);
+  return clima;
+}
 
 interface Row {
   id_incidencia: number;
@@ -441,6 +488,25 @@ function useNow() {
 
 const REFRESH_INTERVAL = 2 * 60 * 1000;
 
+// Resolución de diseño del modo TV: el contenido se escala para ocupar toda la
+// pantalla sin cortarse, sin importar el zoom del navegador o el escalado del
+// sistema operativo del equipo que lo muestra.
+const TV_DESIGN_WIDTH = 1920;
+const TV_DESIGN_HEIGHT = 1080;
+
+function useFitScale(designWidth: number, designHeight: number) {
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const update = () => {
+      setScale(Math.min(window.innerWidth / designWidth, window.innerHeight / designHeight));
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [designWidth, designHeight]);
+  return scale;
+}
+
 // ── MODO TV ──────────────────────────────────────────────────────────────────
 function TVMode({
   nombre, rows, semana, isRefreshing, onExit, onRefresh, lastUpdate,
@@ -454,6 +520,9 @@ function TVMode({
   lastUpdate: Date | null;
 }) {
   const now = useNow();
+  const scale = useFitScale(TV_DESIGN_WIDTH, TV_DESIGN_HEIGHT);
+  const clima = useClima(nombre);
+  const ClimaIcon = climaIcono(clima.code);
   const [listado, setListado] = useState<ListadoFiltro | null>(null);
   const [napExpanded, setNapExpanded] = useState(false);
   const [detalleId, setDetalleId] = useState<number | null>(null);
@@ -518,20 +587,35 @@ function TVMode({
   const fecha = now.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" });
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900 text-white flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-slate-900 flex items-center justify-center overflow-hidden">
+      <div
+        style={{ width: TV_DESIGN_WIDTH, height: TV_DESIGN_HEIGHT, transform: `scale(${scale})`, transformOrigin: "center center" }}
+        className="text-white flex flex-col overflow-hidden flex-shrink-0"
+      >
       <div className="flex items-center justify-between px-8 py-4 border-b border-slate-800 flex-shrink-0">
         <img src="/ultranet.png" alt="Ultranet Analytics" style={{ width: 150 }} className="opacity-90 object-contain" />
-        <h1 className="text-3xl font-black text-slate-100 tracking-tight">Sucursal {nombre}</h1>
+        <div className="flex-1 flex items-baseline justify-center gap-3">
+          <span className="text-3xl font-black text-slate-100 tracking-tight">Dashboard de Reclamos - Sucursal</span>
+          <h1 className="text-3xl font-black text-slate-100 tracking-tight">{nombre}</h1>
+        </div>
         <div className="flex items-center gap-4">
-          <div className="text-right">
-            <p className="text-slate-600 text-xs capitalize">{fecha}</p>
-            <p className={`text-3xl font-mono font-bold text-slate-300 ${isRefreshing ? "opacity-50" : ""}`}>{hora}</p>
-            {isRefreshing && <p className="text-[10px] text-slate-600 animate-pulse">Actualizando…</p>}
-            {!isRefreshing && lastUpdate && (
-              <p className="text-[10px] text-slate-600">
-                {lastUpdate.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}
-              </p>
-            )}
+          {clima.temp !== null && (
+            <>
+              <div className="flex items-center gap-2">
+                <ClimaIcon size={26} className="text-sky-300" />
+                <div className="text-right leading-tight">
+                  <p className="text-[11px] text-slate-500">Clima</p>
+                  <p className="text-xl font-mono font-medium text-slate-300 tabular-nums">{Math.round(clima.temp)}°</p>
+                </div>
+              </div>
+              <div className="w-px h-7 bg-slate-700" />
+            </>
+          )}
+          <div className="text-right leading-tight">
+            <p className="text-[11px] text-slate-500 capitalize">{fecha}</p>
+            <p className={`text-xl font-mono font-medium text-slate-300 tabular-nums transition-opacity duration-500 ${isRefreshing ? "opacity-40" : "opacity-100"}`}>
+              {hora}
+            </p>
           </div>
           <button onClick={onRefresh} disabled={isRefreshing} className="p-2 text-slate-600 hover:text-slate-400 transition-colors disabled:opacity-30">
             <RefreshCw size={16} className={isRefreshing ? "animate-spin" : ""} />
@@ -741,6 +825,7 @@ function TVMode({
             )}
           </div>
         )}
+      </div>
       </div>
       {detalleId !== null && <ReclamoDetalleModal idIncidencia={detalleId} onClose={() => setDetalleId(null)} />}
     </div>
