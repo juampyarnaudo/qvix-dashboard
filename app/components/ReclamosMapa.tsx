@@ -1,7 +1,7 @@
 "use client";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, CircleMarker, useMap } from "react-leaflet";
-import { Maximize2, Minimize2 } from "lucide-react";
+import { Clock, Maximize2, Minimize2, Network, Users, X } from "lucide-react";
 import "leaflet/dist/leaflet.css";
 
 export interface ReclamoPunto {
@@ -12,15 +12,16 @@ export interface ReclamoPunto {
   problema: string | null;
   cuadrilla: string | null;
   dias: number;
+  nap: string | null;
+  cliente: string | null;
 }
 
-// CARTO empezó a pedir API key en sus tiles oscuros (mismo problema ya resuelto en
-// MapaLeaflet.tsx), por eso usamos el canvas oscuro de Esri, que no requiere clave.
-const DARK_TILE_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
-const DARK_ATTRIBUTION = "Esri, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS User Community";
-// Capa de referencia (calles, nombres, límites) pensada por Esri para ir encima del canvas
-// oscuro de arriba: mantiene el mismo estilo minimalista pero agrega detalle de cuadras.
-const DARK_REFERENCE_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}";
+// CARTO empezó a pedir API key en sus tiles oscuros, y el canvas oscuro de Esri (y su capa
+// de referencia) no tienen buena cobertura fuera del radio urbano: devuelven mosaicos de
+// relleno con una cuadrícula y flechas visibles. OpenStreetMap tiene cobertura global
+// uniforme (misma calidad en zonas rurales), así que se oscurece con un filtro CSS.
+const DARK_TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+const DARK_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const CENTRO_DEFAULT: [number, number] = [-28.47, -65.78];
 const SIN_CLASIFICAR_COLOR = "#94a3b8";
 const PULSE_DELAYS = ["mapa-punto-pulse-d0", "mapa-punto-pulse-d1", "mapa-punto-pulse-d2", "mapa-punto-pulse-d3"];
@@ -55,20 +56,120 @@ function FitBounds({ puntos }: { puntos: ReclamoPunto[] }) {
 function InvalidateOnFullscreenChange() {
   const map = useMap();
   useEffect(() => {
-    const handler = () => setTimeout(() => map.invalidateSize(), 50);
+    const handler = () => {
+      // El contenedor puede quedar momentáneamente sin tamaño mientras el navegador
+      // hace la transición a/desde pantalla completa; invalidateSize() en ese instante
+      // rompe el estado interno de Leaflet (y con eso, el redibujado de los puntos).
+      setTimeout(() => {
+        const el = map.getContainer();
+        if (!el.isConnected || el.offsetWidth === 0 || el.offsetHeight === 0) return;
+        try {
+          map.invalidateSize();
+        } catch {
+          // ignorar: puede fallar si la transición todavía no terminó
+        }
+      }, 150);
+    };
     document.addEventListener("fullscreenchange", handler);
     return () => document.removeEventListener("fullscreenchange", handler);
   }, [map]);
   return null;
 }
 
+function colorDias(dias: number) {
+  if (dias >= 7) return "#f87171";
+  if (dias >= 3) return "#fb923c";
+  return "#34d399";
+}
+
+// Recuadro de info anclado al punto seleccionado: se reposiciona al paso/zoom del mapa
+// usando la conversión lat/lng -> píxeles de Leaflet, así queda siempre pegado al punto.
+// Se divide en un div de posicionamiento puro (afuera) y uno de contenido animado (adentro,
+// con key=id_incidencia) para que el "pop" solo se reproduzca al cambiar de punto, no en
+// cada reposicionamiento por paneo/zoom del mismo punto.
+function InfoPopup({ punto, color, onClose }: { punto: ReclamoPunto; color: string; onClose: () => void }) {
+  const map = useMap();
+  const [pos, setPos] = useState(() => map.latLngToContainerPoint([punto.lat, punto.lng]));
+
+  useEffect(() => {
+    const actualizar = () => setPos(map.latLngToContainerPoint([punto.lat, punto.lng]));
+    actualizar();
+    map.on("move zoom resize", actualizar);
+    return () => {
+      map.off("move zoom resize", actualizar);
+    };
+  }, [map, punto]);
+
+  return (
+    <div
+      style={{ position: "absolute", left: pos.x, top: pos.y, transform: "translate(-50%, calc(-100% - 12px))" }}
+      className="z-[1000]"
+    >
+      <div
+        key={punto.id_incidencia}
+        className="relative mapa-popup-in w-[240px] bg-slate-900/95 backdrop-blur border border-slate-700 rounded-2xl shadow-2xl px-3.5 pt-3 pb-3"
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute top-2.5 right-2.5 text-slate-500 hover:text-slate-300"
+        >
+          <X size={14} />
+        </button>
+
+        <span
+          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide"
+          style={{ backgroundColor: `${color}22`, color, border: `1px solid ${color}55` }}
+        >
+          <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: color }} />
+          {punto.problema ?? "Sin clasificar"}
+        </span>
+
+        <p className="text-base font-bold text-slate-100 leading-tight mt-2 pr-4">Conexión #{punto.conexion}</p>
+        <p className="text-xs text-slate-500 mt-0.5 truncate">{punto.cliente ?? "Sin nombre registrado"}</p>
+
+        <div className="h-px bg-slate-700/60 my-2.5" />
+
+        <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+          <Clock size={12} />
+          Antigüedad del reclamo
+        </div>
+        <p className="text-xl font-bold mt-0.5" style={{ color: colorDias(punto.dias) }}>
+          {punto.dias} día{punto.dias === 1 ? "" : "s"}
+        </p>
+
+        <div className="h-px bg-slate-700/60 my-2.5" />
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <p className="flex items-center gap-1 text-[10px] text-slate-500">
+              <Users size={11} /> Cuadrilla
+            </p>
+            <p className="text-sm font-semibold text-slate-200 mt-0.5 truncate">{punto.cuadrilla ?? "—"}</p>
+          </div>
+          <div>
+            <p className="flex items-center gap-1 text-[10px] text-slate-500">
+              <Network size={11} /> NAP
+            </p>
+            <p className="text-sm font-semibold text-slate-200 mt-0.5 truncate">{punto.nap ?? "—"}</p>
+          </div>
+        </div>
+
+        <div className="absolute left-1/2 -translate-x-1/2 top-full w-px h-2.5" style={{ backgroundColor: color }} />
+        <div
+          className="absolute left-1/2 -translate-x-1/2 w-2 h-2 rounded-full"
+          style={{ top: "calc(100% + 10px)", backgroundColor: color }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export default function ReclamosMapa({
   puntos,
-  onSelect,
   coloresProblema,
 }: {
   puntos: ReclamoPunto[];
-  onSelect?: (idIncidencia: number) => void;
   // Mismo color que la tarjeta "Tipos de reclamo" del dashboard: { [problema]: colorHex }.
   coloresProblema: Record<string, string>;
 }) {
@@ -107,6 +208,15 @@ export default function ReclamosMapa({
       (!filtroCuadrilla || p.cuadrilla === filtroCuadrilla)
   );
 
+  const [seleccionado, setSeleccionado] = useState<ReclamoPunto | null>(null);
+
+  // Si el punto seleccionado ya no está en el conjunto actual, se cierra el recuadro.
+  useEffect(() => {
+    if (seleccionado && !puntos.some((p) => p.id_incidencia === seleccionado.id_incidencia)) {
+      setSeleccionado(null);
+    }
+  }, [puntos, seleccionado]);
+
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
 
@@ -124,8 +234,7 @@ export default function ReclamosMapa({
   return (
     <div ref={wrapperRef} style={{ position: "relative", height: "100%", width: "100%", background: "#0f172a" }}>
       <MapContainer center={centro} zoom={13} style={{ height: "100%", width: "100%" }} className="z-0">
-        <TileLayer url={DARK_TILE_URL} attribution={DARK_ATTRIBUTION} maxNativeZoom={16} maxZoom={19} />
-        <TileLayer url={DARK_REFERENCE_URL} maxNativeZoom={16} maxZoom={19} />
+        <TileLayer url={DARK_TILE_URL} attribution={DARK_ATTRIBUTION} className="mapa-tiles-oscuro" maxZoom={19} />
         <FitBounds puntos={puntos} />
         <InvalidateOnFullscreenChange />
         {puntosVisibles.map((p) => {
@@ -150,11 +259,14 @@ export default function ReclamosMapa({
                 center={[p.lat, p.lng]}
                 radius={7}
                 pathOptions={{ fillColor: color, fillOpacity: 0.9, color: "#0f172a", weight: 0.75 }}
-                eventHandlers={onSelect ? { click: () => onSelect(p.id_incidencia) } : undefined}
+                eventHandlers={{ click: () => setSeleccionado(p) }}
               />
             </Fragment>
           );
         })}
+        {seleccionado && (
+          <InfoPopup punto={seleccionado} color={colorDe(seleccionado.problema)} onClose={() => setSeleccionado(null)} />
+        )}
       </MapContainer>
       <div className="absolute top-2 right-2 z-[1000] flex items-center gap-2">
         {cuadrillas.length > 0 && (

@@ -53,7 +53,8 @@ export async function GET(req: NextRequest) {
         ih.observaciones,
         ih.atencion,
         TRY_CAST(i2.latitud  AS FLOAT)                                           AS lat,
-        TRY_CAST(i2.longitud AS FLOAT)                                           AS lng
+        TRY_CAST(i2.longitud AS FLOAT)                                           AS lng,
+        vcd.apellido_nombre                                                      AS cliente
       FROM incidencias_header ih WITH (NOLOCK)
       LEFT JOIN incidencias_detalle id     WITH (NOLOCK) ON id.id_incidencia  = ih.id_incidencia
       OUTER APPLY (
@@ -68,6 +69,7 @@ export async function GET(req: NextRequest) {
       LEFT JOIN usuarios u                 WITH (NOLOCK) ON u.id_usuario       = ih.id_usuario
       LEFT JOIN Conexiones c2              WITH (NOLOCK) ON c2.id_conexion    = ih.id_conexion
       LEFT JOIN inmuebles i2               WITH (NOLOCK) ON i2.id_inmueble    = c2.id_inmueble
+      LEFT JOIN v_conexiones_domicilio vcd WITH (NOLOCK) ON vcd.id_conexion   = ih.id_conexion
       WHERE ih.tipo_incidencia = 2
         AND ih.estado_incidencia IN (1, 2)
         AND id.cod_sucursal ${sucursalClause}

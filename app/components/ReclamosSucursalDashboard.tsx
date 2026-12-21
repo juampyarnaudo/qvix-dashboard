@@ -80,6 +80,7 @@ interface Row {
   atencion: string | null;
   lat: number | null;
   lng: number | null;
+  cliente: string | null;
 }
 
 interface ReclamoDetalle {
@@ -535,8 +536,15 @@ function TVMode({
   const [detalleId, setDetalleId] = useState<number | null>(null);
   const [cuadrillaFiltro, setCuadrillaFiltro] = useState<string | null>(null);
   const [tvView, setTvView] = useState<"dashboard" | "mapa">("dashboard");
+  // Si hay algo desplegado/seleccionado en el dashboard, no interrumpimos con el cambio automático al mapa.
+  const hayAlgoAbierto = listado !== null || napExpanded || detalleId !== null || cuadrillaFiltro !== null;
+  const hayAlgoAbiertoRef = useRef(hayAlgoAbierto);
+  hayAlgoAbiertoRef.current = hayAlgoAbierto;
   useEffect(() => {
-    const t = setInterval(() => setTvView((v) => (v === "dashboard" ? "mapa" : "dashboard")), 20000);
+    const t = setInterval(() => {
+      if (hayAlgoAbiertoRef.current) return;
+      setTvView((v) => (v === "dashboard" ? "mapa" : "dashboard"));
+    }, 20000);
     return () => clearInterval(t);
   }, []);
   const total     = rows.length;
@@ -602,7 +610,7 @@ function TVMode({
   const puntosMapa: ReclamoPunto[] = useMemo(
     () => rows
       .filter((r) => r.lat && r.lng)
-      .map((r) => ({ id_incidencia: r.id_incidencia, conexion: r.conexion, lat: r.lat!, lng: r.lng!, problema: r.problema, cuadrilla: r.cuadrilla, dias: r.dias })),
+      .map((r) => ({ id_incidencia: r.id_incidencia, conexion: r.conexion, lat: r.lat!, lng: r.lng!, problema: r.problema, cuadrilla: r.cuadrilla, dias: r.dias, nap: r.nap, cliente: r.cliente })),
     [rows]
   );
 
@@ -731,18 +739,25 @@ function TVMode({
               </div>
             )}
 
-            {tvView === "mapa" ? (
-              <div className="flex-1 min-h-0 flex flex-col transition-opacity duration-700">
+            <div className="relative flex-1 min-h-0">
+              <div
+                className={`absolute inset-0 flex flex-col transition-all duration-700 ease-out ${
+                  tvView === "mapa" ? "opacity-100 scale-100" : "opacity-0 scale-[0.96] pointer-events-none"
+                }`}
+              >
                 <h3 className="text-base font-semibold text-slate-200 mb-3 flex items-center gap-2">
                   <MapPin size={16} className="text-rose-400" /> Mapa de reclamos
                   <span className="text-sm font-normal text-slate-500 ml-1">{puntosMapa.length} ubicados</span>
                 </h3>
                 <div className="flex-1 rounded-xl overflow-hidden">
-                  <ReclamosMapa puntos={puntosMapa} onSelect={(id) => setDetalleId(id)} coloresProblema={coloresProblema} />
+                  <ReclamosMapa puntos={puntosMapa} coloresProblema={coloresProblema} />
                 </div>
               </div>
-            ) : (
-            <div className="grid grid-cols-3 gap-4 flex-1 min-h-0 transition-opacity duration-700">
+            <div
+              className={`absolute inset-0 grid grid-cols-3 gap-4 transition-all duration-700 ease-out ${
+                tvView === "dashboard" ? "opacity-100 scale-100" : "opacity-0 scale-[0.96] pointer-events-none"
+              }`}
+            >
               <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 overflow-y-auto scroll-subtle">
                 <h3 className="text-base font-semibold text-slate-200 mb-4">Tipos de reclamo</h3>
                 <div className="space-y-4">
@@ -827,7 +842,7 @@ function TVMode({
                 )}
               </div>
             </div>
-            )}
+            </div>
 
             {semana && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-shrink-0">
@@ -1012,7 +1027,7 @@ export default function ReclamosSucursalDashboard({
   const puntosMapa: ReclamoPunto[] = useMemo(
     () => rows
       .filter((r) => r.lat && r.lng)
-      .map((r) => ({ id_incidencia: r.id_incidencia, conexion: r.conexion, lat: r.lat!, lng: r.lng!, problema: r.problema, cuadrilla: r.cuadrilla, dias: r.dias })),
+      .map((r) => ({ id_incidencia: r.id_incidencia, conexion: r.conexion, lat: r.lat!, lng: r.lng!, problema: r.problema, cuadrilla: r.cuadrilla, dias: r.dias, nap: r.nap, cliente: r.cliente })),
     [rows]
   );
 
@@ -1321,7 +1336,7 @@ export default function ReclamosSucursalDashboard({
                 <span className="text-xs font-normal text-slate-500 ml-1">{puntosMapa.length} ubicados</span>
               </h3>
               <div className="h-[420px] rounded-xl overflow-hidden">
-                <ReclamosMapa puntos={puntosMapa} onSelect={(id) => setDetalleId(id)} coloresProblema={coloresProblema} />
+                <ReclamosMapa puntos={puntosMapa} coloresProblema={coloresProblema} />
               </div>
             </div>
 

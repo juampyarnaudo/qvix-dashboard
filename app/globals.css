@@ -138,6 +138,24 @@ html.light .scroll-subtle { scrollbar-color: #cbd5e1 transparent; }
 .mapa-punto-pulse-d2 { animation-delay: 1.6s; }
 .mapa-punto-pulse-d3 { animation-delay: 2.4s; }
 
+/* Invierte los tiles de OpenStreetMap (claros) para que se vean oscuros y minimalistas.
+   Se apunta directo a los <img class="leaflet-tile"> (en vez de confiar en la cadena de
+   herencia de "filter: inherit" que usa leaflet.css) para que funcione sin importar en
+   qué nivel del árbol de Leaflet termine quedando el className del TileLayer. */
+.mapa-tiles-oscuro img.leaflet-tile {
+  filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.55) !important;
+}
+
+/* Entrada del recuadro de info del mapa (pop con leve rebote) */
+@keyframes mapa-popup-in {
+  0%   { opacity: 0; transform: scale(0.85) translateY(6px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+.mapa-popup-in {
+  transform-origin: bottom center;
+  animation: mapa-popup-in 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
 /* ══════════════════════════════════════════
    DARK MODE — diff badge overrides
    ══════════════════════════════════════════ */
