@@ -245,20 +245,21 @@ export default function ReclamosMapa({
                 <CircleMarker
                   center={[p.lat, p.lng]}
                   radius={7}
-                  pathOptions={{
-                    className: `mapa-punto-ring ${PULSE_DELAYS[p.id_incidencia % PULSE_DELAYS.length]}`,
-                    color,
-                    fillOpacity: 0,
-                    opacity: 0.9,
-                    weight: 2,
-                  }}
+                  className={`mapa-punto-ring ${PULSE_DELAYS[p.id_incidencia % PULSE_DELAYS.length]}`}
+                  color={color}
+                  fillOpacity={0}
+                  opacity={0.9}
+                  weight={2}
                   interactive={false}
                 />
               )}
               <CircleMarker
                 center={[p.lat, p.lng]}
                 radius={7}
-                pathOptions={{ fillColor: color, fillOpacity: 0.9, color: "#0f172a", weight: 0.75 }}
+                fillColor={color}
+                fillOpacity={0.9}
+                color="#0f172a"
+                weight={0.75}
                 eventHandlers={{ click: () => setSeleccionado(p) }}
               />
             </Fragment>
