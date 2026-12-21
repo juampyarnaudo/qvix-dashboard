@@ -122,10 +122,12 @@ html.light .scroll-subtle { scrollbar-color: #cbd5e1 transparent; }
 
 /* Halo pulsante detrás de los puntos del mapa de reclamos.
    Leaflet dibuja el CircleMarker como un <path> (no un <circle>), por eso el radio
-   "r" no es animable por CSS: se escala con transform en su lugar. */
+   "r" no es animable por CSS: se escala con transform en su lugar. Se usa "opacity"
+   en vez de "stroke-opacity" (propiedad específica de SVG) porque el minificador de
+   CSS de producción no la reconocía bien y descartaba la animación. */
 @keyframes mapa-punto-pulse {
-  0%   { transform: scale(1); stroke-opacity: 0.75; }
-  100% { transform: scale(2.3); stroke-opacity: 0; }
+  0%   { transform: scale(1); opacity: 0.75; }
+  100% { transform: scale(2.3); opacity: 0; }
 }
 .mapa-punto-ring {
   transform-box: fill-box;
