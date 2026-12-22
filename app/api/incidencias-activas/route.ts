@@ -73,7 +73,7 @@ export async function GET(req: NextRequest) {
       WHERE ih.tipo_incidencia = 2
         AND ih.estado_incidencia IN (1, 2)
         AND id.cod_sucursal ${sucursalClause}
-      ORDER BY dias DESC
+      ORDER BY dias DESC, ih.fecha_carga ASC
     `);
 
     _cache.set(cacheKey, { data: result.recordset, ts: Date.now() });

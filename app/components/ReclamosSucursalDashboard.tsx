@@ -1,8 +1,8 @@
 "use client";
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, Fragment } from "react";
 import dynamic from "next/dynamic";
 import {
-  ChevronLeft, Loader2, AlertCircle, X,
+  ChevronLeft, ChevronDown, Loader2, AlertCircle, X,
   Clock, Users, Network, CheckCircle2,
   RefreshCw, Maximize2, Minimize2, TrendingUp, TrendingDown,
   Bell, Bot, Wrench, UserCheck, ShieldAlert,
@@ -533,11 +533,12 @@ function TVMode({
   const ClimaIcon = climaIcono(clima.code);
   const [listado, setListado] = useState<ListadoFiltro | null>(null);
   const [napExpanded, setNapExpanded] = useState(false);
+  const [napGrupoAbierto, setNapGrupoAbierto] = useState<string | null>(null);
   const [detalleId, setDetalleId] = useState<number | null>(null);
   const [cuadrillaFiltro, setCuadrillaFiltro] = useState<string | null>(null);
   const [tvView, setTvView] = useState<"dashboard" | "mapa">("dashboard");
   // Si hay algo desplegado/seleccionado en el dashboard, no interrumpimos con el cambio automático al mapa.
-  const hayAlgoAbierto = listado !== null || napExpanded || detalleId !== null || cuadrillaFiltro !== null;
+  const hayAlgoAbierto = listado !== null || napExpanded || detalleId !== null || cuadrillaFiltro !== null || napGrupoAbierto !== null;
   const hayAlgoAbiertoRef = useRef(hayAlgoAbierto);
   hayAlgoAbiertoRef.current = hayAlgoAbierto;
   useEffect(() => {
@@ -597,15 +598,25 @@ function TVMode({
     [rows, cuadrillaFiltro]
   );
 
-  const porNap = useMemo(() => {
-    const map = new Map<string, number>();
+  const porNapGrupo = useMemo(() => {
+    const grupos = new Map<string, Map<string, number>>();
     for (const r of rows) {
       if (!r.nap || r.nap === "N.") continue;
       if (!r.problema?.toLowerCase().includes("sin servicio")) continue;
-      map.set(r.nap, (map.get(r.nap) ?? 0) + 1);
+      const primerNivel = r.nap.split(".")[0];
+      const sub = grupos.get(primerNivel) ?? new Map<string, number>();
+      sub.set(r.nap, (sub.get(r.nap) ?? 0) + 1);
+      grupos.set(primerNivel, sub);
     }
-    return [...map.entries()].map(([nap, cantidad]) => ({ nap, cantidad })).sort((a, b) => b.cantidad - a.cantidad);
+    return [...grupos.entries()]
+      .map(([primerNivel, sub]) => ({
+        primerNivel,
+        total: [...sub.values()].reduce((a, b) => a + b, 0),
+        naps: [...sub.entries()].map(([nap, cantidad]) => ({ nap, cantidad })).sort((a, b) => parseFloat(a.nap.split(".")[1]) - parseFloat(b.nap.split(".")[1])),
+      }))
+      .sort((a, b) => b.total - a.total || parseFloat(a.primerNivel.slice(1)) - parseFloat(b.primerNivel.slice(1)));
   }, [rows]);
+  const totalNaps = useMemo(() => porNapGrupo.reduce((acc, g) => acc + g.naps.length, 0), [porNapGrupo]);
 
   const puntosMapa: ReclamoPunto[] = useMemo(
     () => rows
@@ -820,20 +831,43 @@ function TVMode({
                     <Network size={14} className="text-indigo-400" />
                     NAPs con reclamos sin servicio
                   </p>
-                  <span className="text-2xl font-black text-red-400">{porNap.length}</span>
+                  <span className="text-2xl font-black text-red-400">{totalNaps}</span>
                 </div>
-                {porNap.length > 0 ? (
+                {porNapGrupo.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
-                    {(napExpanded ? porNap : porNap.slice(0, 18)).map((n) => (
-                      <span key={n.nap} className={`flex items-center justify-between gap-3 min-w-[110px] px-3 py-2 rounded-xl text-sm border ${n.cantidad >= 2 ? "bg-red-950/40 border-red-700/60" : "bg-slate-900/60 border-slate-700"}`}>
-                        <span className={`font-mono ${n.cantidad >= 2 ? "text-red-300" : "text-slate-300"}`}>{n.nap}</span>
-                        <span className="font-bold text-red-400">{n.cantidad}</span>
-                      </span>
-                    ))}
-                    {porNap.length > 18 && (
+                    {(napExpanded ? porNapGrupo : porNapGrupo.slice(0, 18)).map((g) => {
+                      const abierto = napGrupoAbierto === g.primerNivel;
+                      return (
+                        <Fragment key={g.primerNivel}>
+                          <button type="button"
+                            onClick={() => setNapGrupoAbierto(abierto ? null : g.primerNivel)}
+                            disabled={g.naps.length <= 1}
+                            className={`flex items-center justify-between gap-3 min-w-[110px] px-3 py-2 rounded-xl text-sm border transition-colors ${g.total >= 2 ? "bg-red-950/40 border-red-700/60" : "bg-slate-900/60 border-slate-700"} ${abierto ? "ring-1 ring-indigo-500/60" : ""} ${g.naps.length > 1 ? "hover:border-slate-500" : "cursor-default"}`}>
+                            <span className={`font-mono ${g.total >= 2 ? "text-red-300" : "text-slate-300"}`}>{g.primerNivel}</span>
+                            <span className="flex items-center gap-1.5">
+                              <span className="font-bold text-red-400">{g.total}</span>
+                              {g.naps.length > 1 && (
+                                <ChevronDown size={13} className={`text-slate-500 transition-transform ${abierto ? "rotate-180" : ""}`} />
+                              )}
+                            </span>
+                          </button>
+                          {abierto && g.naps.length > 1 && (
+                            <div className="basis-full flex flex-wrap gap-1.5 pl-3 -mt-0.5 mb-1">
+                              {g.naps.map((n) => (
+                                <span key={n.nap} className="flex items-center gap-2 px-2.5 py-1 rounded-lg text-xs bg-slate-900/60 border border-slate-700">
+                                  <span className="font-mono text-slate-400">{n.nap}</span>
+                                  <span className="font-bold text-red-400">{n.cantidad}</span>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                    {porNapGrupo.length > 18 && (
                       <button onClick={() => setNapExpanded((v) => !v)}
                         className="flex items-center px-3 py-2 bg-slate-900/40 border border-slate-800 hover:border-slate-600 rounded-xl text-sm text-slate-500 hover:text-slate-300 transition-colors">
-                        {napExpanded ? "Ver menos" : `+${porNap.length - 18} NAPs`}
+                        {napExpanded ? "Ver menos" : `+${porNapGrupo.length - 18} NAPs`}
                       </button>
                     )}
                   </div>
@@ -1014,15 +1048,26 @@ export default function ReclamosSucursalDashboard({
     currentCountsRef.current = next;
   }, [total, asignados, pendientes, urgentes, viaBot]);
 
-  const porNap = useMemo(() => {
-    const map = new Map<string, number>();
+  const porNapGrupo = useMemo(() => {
+    const grupos = new Map<string, Map<string, number>>();
     for (const r of rows) {
       if (!r.nap || r.nap === "N.") continue;
       if (!r.problema?.toLowerCase().includes("sin servicio")) continue;
-      map.set(r.nap, (map.get(r.nap) ?? 0) + 1);
+      const primerNivel = r.nap.split(".")[0];
+      const sub = grupos.get(primerNivel) ?? new Map<string, number>();
+      sub.set(r.nap, (sub.get(r.nap) ?? 0) + 1);
+      grupos.set(primerNivel, sub);
     }
-    return [...map.entries()].map(([nap, cantidad]) => ({ nap, cantidad })).sort((a, b) => b.cantidad - a.cantidad);
+    return [...grupos.entries()]
+      .map(([primerNivel, sub]) => ({
+        primerNivel,
+        total: [...sub.values()].reduce((a, b) => a + b, 0),
+        naps: [...sub.entries()].map(([nap, cantidad]) => ({ nap, cantidad })).sort((a, b) => parseFloat(a.nap.split(".")[1]) - parseFloat(b.nap.split(".")[1])),
+      }))
+      .sort((a, b) => b.total - a.total || parseFloat(a.primerNivel.slice(1)) - parseFloat(b.primerNivel.slice(1)));
   }, [rows]);
+  const totalNaps = useMemo(() => porNapGrupo.reduce((acc, g) => acc + g.naps.length, 0), [porNapGrupo]);
+  const [napGrupoAbierto, setNapGrupoAbierto] = useState<string | null>(null);
 
   const puntosMapa: ReclamoPunto[] = useMemo(
     () => rows
@@ -1060,7 +1105,7 @@ export default function ReclamosSucursalDashboard({
   if (error) {
     return (
       <div className="min-h-screen bg-slate-900 text-white">
-        <div className="max-w-screen-xl mx-auto px-6 py-8">
+        <div className="max-w-screen-xl mx-auto px-4 sm:px-6 py-8">
           {mostrarVolver ? (
             <button onClick={onBack} className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-500 px-4 py-2 rounded-lg text-sm font-semibold transition-colors mb-4">
               <ChevronLeft size={16} /> Volver al resumen
@@ -1080,10 +1125,10 @@ export default function ReclamosSucursalDashboard({
 
   return (
     <div className="min-h-screen bg-slate-900 text-white">
-      <div className="max-w-screen-xl mx-auto px-6 py-6 space-y-5">
+      <div className="max-w-screen-xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-5">
 
         {/* Header */}
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
           <div className="flex items-center gap-3">
             {mostrarVolver && (
               <button onClick={onBack} className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-500 px-4 py-2 rounded-lg text-sm font-semibold transition-colors">
@@ -1099,7 +1144,7 @@ export default function ReclamosSucursalDashboard({
               )}
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <button onClick={() => fetchData(false)} disabled={isRefreshing}
               className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-700 hover:border-slate-500 text-slate-400 hover:text-slate-200 text-xs rounded-lg transition-colors disabled:opacity-40">
               <RefreshCw size={13} className={isRefreshing ? "animate-spin" : ""} /> Actualizar
@@ -1116,10 +1161,10 @@ export default function ReclamosSucursalDashboard({
 
         {/* Notificación de reclamo nuevo */}
         {nuevos.length > 0 && (
-          <div className="flex items-center gap-3 bg-amber-950/50 border border-amber-700 rounded-xl px-4 py-3 text-sm">
+          <div className="flex items-center gap-3 flex-wrap bg-amber-950/50 border border-amber-700 rounded-xl px-4 py-3 text-sm">
             <Bell size={16} className="text-amber-400 flex-shrink-0" />
             <span className="text-amber-300 font-medium">{nuevos.length} reclamo{nuevos.length > 1 ? "s" : ""} nuevo{nuevos.length > 1 ? "s" : ""}:</span>
-            <span className="text-slate-400 font-mono">{nuevos.join(", ")}</span>
+            <span className="text-slate-400 font-mono break-all">{nuevos.join(", ")}</span>
             <button onClick={() => setNuevos([])} className="ml-auto text-amber-600 hover:text-amber-400">
               <X size={14} />
             </button>
@@ -1278,20 +1323,43 @@ export default function ReclamosSucursalDashboard({
                   <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
                     <Network size={15} className="text-indigo-400" /> NAPs con reclamos sin servicio
                   </h3>
-                  <span className="text-2xl font-black text-red-400">{porNap.length}</span>
+                  <span className="text-2xl font-black text-red-400">{totalNaps}</span>
                 </div>
-                {porNap.length > 0 ? (
+                {porNapGrupo.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
-                    {(napExpanded ? porNap : porNap.slice(0, 18)).map((n) => (
-                      <span key={n.nap} className={`flex items-center justify-between gap-3 min-w-[110px] px-3 py-2 rounded-xl text-sm border ${n.cantidad >= 2 ? "bg-red-950/40 border-red-700/60" : "bg-slate-900/60 border-slate-700"}`}>
-                        <span className={`font-mono ${n.cantidad >= 2 ? "text-red-300" : "text-slate-300"}`}>{n.nap}</span>
-                        <span className="font-bold text-red-400">{n.cantidad}</span>
-                      </span>
-                    ))}
-                    {porNap.length > 18 && (
+                    {(napExpanded ? porNapGrupo : porNapGrupo.slice(0, 18)).map((g) => {
+                      const abierto = napGrupoAbierto === g.primerNivel;
+                      return (
+                        <Fragment key={g.primerNivel}>
+                          <button type="button"
+                            onClick={() => setNapGrupoAbierto(abierto ? null : g.primerNivel)}
+                            disabled={g.naps.length <= 1}
+                            className={`flex items-center justify-between gap-3 min-w-[110px] px-3 py-2 rounded-xl text-sm border transition-colors ${g.total >= 2 ? "bg-red-950/40 border-red-700/60" : "bg-slate-900/60 border-slate-700"} ${abierto ? "ring-1 ring-indigo-500/60" : ""} ${g.naps.length > 1 ? "hover:border-slate-500" : "cursor-default"}`}>
+                            <span className={`font-mono ${g.total >= 2 ? "text-red-300" : "text-slate-300"}`}>{g.primerNivel}</span>
+                            <span className="flex items-center gap-1.5">
+                              <span className="font-bold text-red-400">{g.total}</span>
+                              {g.naps.length > 1 && (
+                                <ChevronDown size={13} className={`text-slate-500 transition-transform ${abierto ? "rotate-180" : ""}`} />
+                              )}
+                            </span>
+                          </button>
+                          {abierto && g.naps.length > 1 && (
+                            <div className="basis-full flex flex-wrap gap-1.5 pl-3 -mt-0.5 mb-1">
+                              {g.naps.map((n) => (
+                                <span key={n.nap} className="flex items-center gap-2 px-2.5 py-1 rounded-lg text-xs bg-slate-900/60 border border-slate-700">
+                                  <span className="font-mono text-slate-400">{n.nap}</span>
+                                  <span className="font-bold text-red-400">{n.cantidad}</span>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                    {porNapGrupo.length > 18 && (
                       <button onClick={() => setNapExpanded((v) => !v)}
                         className="flex items-center px-3 py-2 bg-slate-900/40 border border-slate-800 hover:border-slate-600 rounded-xl text-sm text-slate-500 hover:text-slate-300 transition-colors">
-                        {napExpanded ? "Ver menos" : `+${porNap.length - 18} NAPs`}
+                        {napExpanded ? "Ver menos" : `+${porNapGrupo.length - 18} NAPs`}
                       </button>
                     )}
                   </div>
@@ -1308,18 +1376,18 @@ export default function ReclamosSucursalDashboard({
                   <Clock size={15} className="text-violet-400" /> Demora de asignación
                   <span className="text-xs font-normal text-slate-500 ml-1">creación → cuadrilla, sólo abiertos</span>
                 </h3>
-                <div className="flex items-start gap-8">
-                  <div className="text-center">
+                <div className="flex flex-col sm:flex-row items-start gap-4 sm:gap-8">
+                  <div className="text-center flex-shrink-0">
                     <p className="text-3xl font-black text-violet-400">{demora.prom}d</p>
                     <p className="text-xs text-slate-500 mt-1">promedio</p>
                   </div>
-                  <div className="flex-1">
+                  <div className="flex-1 min-w-0 w-full">
                     <p className="text-xs text-slate-500 mb-2 uppercase tracking-wider">Mayor demora</p>
                     <div className="space-y-1.5">
                       {demora.top5.map((r, i) => (
                         <div key={i} className="flex items-center gap-3 text-sm">
-                          <span className="font-mono text-slate-400 w-24 truncate">{r.conexion}</span>
-                          <span className="text-slate-500 flex-1 truncate text-xs">{r.problema ?? "—"}</span>
+                          <span className="font-mono text-slate-400 w-20 sm:w-24 flex-shrink-0 truncate">{r.conexion}</span>
+                          <span className="text-slate-500 flex-1 min-w-0 truncate text-xs">{r.problema ?? "—"}</span>
                           {diasBadge(r.dias_hasta_asignacion!)}
                         </div>
                       ))}
@@ -1335,7 +1403,7 @@ export default function ReclamosSucursalDashboard({
                 <MapPin size={15} className="text-rose-400" /> Mapa de reclamos
                 <span className="text-xs font-normal text-slate-500 ml-1">{puntosMapa.length} ubicados</span>
               </h3>
-              <div className="h-[420px] rounded-xl overflow-hidden">
+              <div className="h-[280px] sm:h-[420px] rounded-xl overflow-hidden">
                 <ReclamosMapa puntos={puntosMapa} coloresProblema={coloresProblema} />
               </div>
             </div>
