@@ -287,7 +287,9 @@ export default function ReclamosMapa({
   }, []);
 
   const toggleFullscreen = () => {
-    if (document.fullscreenElement) document.exitFullscreen();
+    // Ojo: comparar contra este wrapper puntual, no contra "hay algo en pantalla completa"
+    // (el dashboard que lo contiene también puede estar en pantalla completa a la vez).
+    if (document.fullscreenElement === wrapperRef.current) document.exitFullscreen();
     else wrapperRef.current?.requestFullscreen();
   };
 

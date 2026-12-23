@@ -556,7 +556,7 @@ function TVMode({
     return () => document.removeEventListener("fullscreenchange", handler);
   }, []);
   const toggleFullscreen = () => {
-    if (document.fullscreenElement) document.exitFullscreen();
+    if (document.fullscreenElement === wrapperRef.current) document.exitFullscreen();
     else wrapperRef.current?.requestFullscreen();
   };
   const [listado, setListado] = useState<ListadoFiltro | null>(null);
