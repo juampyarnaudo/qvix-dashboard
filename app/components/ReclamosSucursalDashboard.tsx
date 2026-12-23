@@ -7,7 +7,7 @@ import {
   RefreshCw, Maximize2, Minimize2, TrendingUp, TrendingDown,
   Bell, Bot, Wrench, UserCheck, ShieldAlert,
   WifiOff, Signal, Router, Tv, Search, Gauge, Cable, Zap, ArrowDownToLine, HelpCircle,
-  Sun, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning,
+  Sun, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning, Moon, CloudMoon,
 } from "lucide-react";
 import type { ComponentType, CSSProperties } from "react";
 import type { ReclamoPunto } from "./ReclamosMapa";
@@ -29,11 +29,12 @@ const SUCURSAL_COORDS: Record<string, { lat: number; lon: number }> = {
   "Fiambalá": { lat: -27.68, lon: -67.62 },
 };
 
-// Códigos WMO (Open-Meteo) → ícono representativo.
-function climaIcono(code: number | null): ComponentType<{ size?: number; className?: string }> {
+// Códigos WMO (Open-Meteo) → ícono representativo. isDay=false usa la variante lunar
+// para que un cielo despejado de madrugada no muestre un sol.
+function climaIcono(code: number | null, isDay: boolean): ComponentType<{ size?: number; className?: string }> {
   if (code === null) return Cloud;
-  if (code === 0) return Sun;
-  if (code === 1 || code === 2) return CloudSun;
+  if (code === 0) return isDay ? Sun : Moon;
+  if (code === 1 || code === 2) return isDay ? CloudSun : CloudMoon;
   if (code === 3) return Cloud;
   if (code === 45 || code === 48) return CloudFog;
   if ([51, 53, 55, 56, 57].includes(code)) return CloudDrizzle;
@@ -44,17 +45,23 @@ function climaIcono(code: number | null): ComponentType<{ size?: number; classNa
 }
 
 function useClima(nombreSucursal: string) {
-  const [clima, setClima] = useState<{ temp: number | null; code: number | null }>({ temp: null, code: null });
+  const [clima, setClima] = useState<{ temp: number | null; code: number | null; isDay: boolean }>(
+    { temp: null, code: null, isDay: true }
+  );
   useEffect(() => {
     const coords = SUCURSAL_COORDS[nombreSucursal];
     if (!coords) return;
     let cancelled = false;
     const fetchClima = () => {
-      fetch(`https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current=temperature_2m,weather_code&timezone=auto`)
+      fetch(`https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current=temperature_2m,weather_code,is_day&timezone=auto`)
         .then((r) => r.json())
         .then((d) => {
           if (cancelled) return;
-          setClima({ temp: d?.current?.temperature_2m ?? null, code: d?.current?.weather_code ?? null });
+          setClima({
+            temp: d?.current?.temperature_2m ?? null,
+            code: d?.current?.weather_code ?? null,
+            isDay: d?.current?.is_day !== 0,
+          });
         })
         .catch(() => {});
     };
@@ -540,7 +547,7 @@ function TVMode({
   const now = useNow();
   const scale = useFitScale(TV_DESIGN_WIDTH, TV_DESIGN_HEIGHT);
   const clima = useClima(nombre);
-  const ClimaIcon = climaIcono(clima.code);
+  const ClimaIcon = climaIcono(clima.code, clima.isDay);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => {

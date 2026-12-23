@@ -37,17 +37,49 @@ function tieneHalo(problema: string | null) {
   return n.includes("sin servicio") || n.includes("problemas de senal");
 }
 
+// Minutos sin interacción (pan/zoom/click) tras los cuales el mapa vuelve solo a la vista inicial.
+const IDLE_RESET_MS = 2 * 60 * 1000;
+
+// Encuadra una vez, la primera vez que llegan puntos (no en cada actualización de datos,
+// porque eso le resetearía el zoom/paneo al usuario mientras mira un punto en particular),
+// y guarda ese encuadre como "home". Si pasa IDLE_RESET_MS sin que el usuario toque el mapa,
+// vuelve solo a esa vista inicial.
 function FitBounds({ puntos }: { puntos: ReclamoPunto[] }) {
   const map = useMap();
+  const ajustadoRef = useRef(false);
+  const homeBoundsRef = useRef<[[number, number], [number, number]] | null>(null);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
-    if (puntos.length === 0) return;
+    if (ajustadoRef.current || puntos.length === 0) return;
+    ajustadoRef.current = true;
     const lats = puntos.map((p) => p.lat);
     const lngs = puntos.map((p) => p.lng);
-    map.fitBounds(
-      [[Math.min(...lats), Math.min(...lngs)], [Math.max(...lats), Math.max(...lngs)]],
-      { padding: [30, 30] }
-    );
+    const bounds: [[number, number], [number, number]] = [
+      [Math.min(...lats), Math.min(...lngs)],
+      [Math.max(...lats), Math.max(...lngs)],
+    ];
+    homeBoundsRef.current = bounds;
+    map.fitBounds(bounds, { padding: [30, 30] });
   }, [puntos, map]);
+
+  useEffect(() => {
+    const resetTimer = () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = setTimeout(() => {
+        if (homeBoundsRef.current) map.fitBounds(homeBoundsRef.current, { padding: [30, 30] });
+      }, IDLE_RESET_MS);
+    };
+    const el = map.getContainer();
+    const eventos: (keyof HTMLElementEventMap)[] = ["mousedown", "wheel", "touchstart"];
+    eventos.forEach((e) => el.addEventListener(e, resetTimer, { passive: true }));
+    resetTimer();
+    return () => {
+      eventos.forEach((e) => el.removeEventListener(e, resetTimer));
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    };
+  }, [map]);
+
   return null;
 }
 
