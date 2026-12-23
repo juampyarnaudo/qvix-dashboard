@@ -289,10 +289,10 @@ function KpiTile({
   return (
     <button
       onClick={onClick}
-      className={`relative rounded-2xl p-5 text-center border transition-all duration-300 ${
+      className={`relative rounded-2xl p-5 text-center border shadow-lg transition-all duration-300 ${
         selected
-          ? "border-indigo-500 bg-indigo-950/30"
-          : alert && value > 0 ? "bg-red-950/30 border-red-700/40 hover:border-red-500" : "bg-slate-800 border-slate-700 hover:border-slate-500"
+          ? "border-indigo-500 bg-indigo-950/40 shadow-indigo-950/40"
+          : alert && value > 0 ? "border-transparent bg-red-950/30 shadow-red-950/30 hover:border-red-500" : "border-transparent bg-slate-800 shadow-black/20 hover:border-slate-500 hover:shadow-xl hover:shadow-black/30"
       }`}
     >
       {changeToken > 0 && (
@@ -797,7 +797,7 @@ function TVMode({
 
             {!listado && (
             <div className="grid grid-cols-[0.8fr_0.8fr_1.4fr] gap-4 flex-1 min-h-0">
-              <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 overflow-y-auto scroll-subtle">
+              <div className="bg-slate-800 rounded-2xl shadow-lg shadow-black/20 p-5 overflow-y-auto scroll-subtle">
                 <h3 className="text-base font-semibold text-slate-200 mb-4 flex items-center gap-2">
                   <AlertCircle size={16} className="text-rose-400" /> Tipos de reclamo
                 </h3>
@@ -809,7 +809,7 @@ function TVMode({
                   ))}
                 </div>
               </div>
-              <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 overflow-y-auto scroll-subtle">
+              <div className="bg-slate-800 rounded-2xl shadow-lg shadow-black/20 p-5 overflow-y-auto scroll-subtle">
                 <h3 className="text-base font-semibold text-slate-200 mb-3 flex items-center gap-2">
                   <Users size={16} className="text-cyan-400" /> Reclamos por cuadrilla
                   <span className="text-xs font-normal text-slate-500 ml-1">{porCuadrilla.length} activas</span>
@@ -869,7 +869,7 @@ function TVMode({
             )}
 
             {/* NAPs con reclamos sin servicio */}
-            <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 flex-shrink-0">
+            <div className="bg-slate-800 rounded-2xl shadow-lg shadow-black/20 p-5 flex-shrink-0">
               <div className="flex items-center justify-between mb-2">
                 <p className="text-sm font-semibold text-slate-300 flex items-center gap-2">
                   <Network size={14} className="text-indigo-400" />
