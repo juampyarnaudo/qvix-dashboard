@@ -168,15 +168,42 @@ function InfoPopup({ punto, color, onClose }: { punto: ReclamoPunto; color: stri
 export default function ReclamosMapa({
   puntos,
   coloresProblema,
+  filtro: filtroControlado,
+  onFiltroChange,
+  filtroCuadrilla: filtroCuadrillaControlado,
+  onFiltroCuadrillaChange,
+  filtroNap,
 }: {
   puntos: ReclamoPunto[];
   // Mismo color que la tarjeta "Tipos de reclamo" del dashboard: { [problema]: colorHex }.
   coloresProblema: Record<string, string>;
+  // Filtro por tipo de problema controlado desde afuera (ej: al tocar "Tipos de reclamo" en el dashboard).
+  // Si no se pasa, el mapa maneja su propio filtro interno (click en la leyenda).
+  filtro?: string | null;
+  onFiltroChange?: (filtro: string | null) => void;
+  // Idem, filtro por cuadrilla controlado desde afuera (ej: al tocar "Reclamos por cuadrilla").
+  filtroCuadrilla?: string | null;
+  onFiltroCuadrillaChange?: (filtro: string | null) => void;
+  // Filtro por NAP controlado desde afuera (ej: al tocar un NAP en "NAPs con reclamos sin servicio").
+  // Puede ser el primer nivel ("N148", matchea todos sus hijos) o un NAP exacto ("N148.4").
+  filtroNap?: string | null;
 }) {
   const centro: [number, number] = puntos.length > 0 ? [puntos[0].lat, puntos[0].lng] : CENTRO_DEFAULT;
 
-  const [filtro, setFiltro] = useState<string | null>(null);
-  const [filtroCuadrilla, setFiltroCuadrilla] = useState<string | null>(null);
+  const [filtroInterno, setFiltroInterno] = useState<string | null>(null);
+  const filtro = filtroControlado !== undefined ? filtroControlado : filtroInterno;
+  const setFiltro = (updater: string | null | ((f: string | null) => string | null)) => {
+    const next = typeof updater === "function" ? updater(filtro) : updater;
+    if (onFiltroChange) onFiltroChange(next);
+    else setFiltroInterno(next);
+  };
+  const [filtroCuadrillaInterno, setFiltroCuadrillaInterno] = useState<string | null>(null);
+  const filtroCuadrilla = filtroCuadrillaControlado !== undefined ? filtroCuadrillaControlado : filtroCuadrillaInterno;
+  const setFiltroCuadrilla = (updater: string | null | ((f: string | null) => string | null)) => {
+    const next = typeof updater === "function" ? updater(filtroCuadrilla) : updater;
+    if (onFiltroCuadrillaChange) onFiltroCuadrillaChange(next);
+    else setFiltroCuadrillaInterno(next);
+  };
 
   const colorDe = (problema: string | null) => coloresProblema[problema ?? "Sin clasificar"] ?? SIN_CLASIFICAR_COLOR;
 
@@ -205,7 +232,8 @@ export default function ReclamosMapa({
   const puntosVisibles = puntos.filter(
     (p) =>
       (!filtro || (p.problema ?? "Sin clasificar") === filtro) &&
-      (!filtroCuadrilla || p.cuadrilla === filtroCuadrilla)
+      (!filtroCuadrilla || p.cuadrilla === filtroCuadrilla) &&
+      (!filtroNap || p.nap === filtroNap || (p.nap?.startsWith(`${filtroNap}.`) ?? false))
   );
 
   const [seleccionado, setSeleccionado] = useState<ReclamoPunto | null>(null);
@@ -292,27 +320,41 @@ export default function ReclamosMapa({
         </button>
       </div>
       {leyenda.length > 0 && (
-        <div className="absolute bottom-2 left-2 z-[1000] bg-slate-900/85 border border-slate-700 rounded-lg px-3 py-2 flex flex-col gap-1 max-w-[180px]">
-          {leyenda.map(([nombre, color]) => {
-            const activo = filtro === nombre;
-            const atenuado = filtro !== null && !activo;
-            return (
-              <button
-                key={nombre}
-                type="button"
-                onClick={() => setFiltro((f) => (f === nombre ? null : nombre))}
-                className={`flex items-center gap-1.5 text-[11px] leading-tight text-left rounded px-1 -mx-1 transition-colors ${
-                  activo ? "bg-slate-700/70 text-slate-100" : atenuado ? "text-slate-500 hover:text-slate-300" : "text-slate-300 hover:text-slate-100"
-                }`}
-              >
+        <div className="absolute bottom-2 left-2 z-[1000] group">
+          <div className="flex items-center gap-1 bg-slate-900/85 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-400 group-hover:hidden">
+            <span className="flex -space-x-1">
+              {leyenda.slice(0, 4).map(([nombre, color]) => (
                 <span
-                  className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                  style={{ backgroundColor: color, opacity: atenuado ? 0.4 : 1 }}
+                  key={nombre}
+                  className="w-2.5 h-2.5 rounded-full border border-slate-900"
+                  style={{ backgroundColor: color }}
                 />
-                <span className="truncate">{nombre}</span>
-              </button>
-            );
-          })}
+              ))}
+            </span>
+            Referencias
+          </div>
+          <div className="hidden group-hover:flex bg-slate-900/85 border border-slate-700 rounded-lg px-3 py-2 flex-col gap-1 max-w-[180px]">
+            {leyenda.map(([nombre, color]) => {
+              const activo = filtro === nombre;
+              const atenuado = filtro !== null && !activo;
+              return (
+                <button
+                  key={nombre}
+                  type="button"
+                  onClick={() => setFiltro((f) => (f === nombre ? null : nombre))}
+                  className={`flex items-center gap-1.5 text-[11px] leading-tight text-left rounded px-1 -mx-1 transition-colors ${
+                    activo ? "bg-slate-700/70 text-slate-100" : atenuado ? "text-slate-500 hover:text-slate-300" : "text-slate-300 hover:text-slate-100"
+                  }`}
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: color, opacity: atenuado ? 0.4 : 1 }}
+                  />
+                  <span className="truncate">{nombre}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

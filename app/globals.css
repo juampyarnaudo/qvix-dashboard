@@ -145,7 +145,10 @@ html.light .scroll-subtle { scrollbar-color: #cbd5e1 transparent; }
    herencia de "filter: inherit" que usa leaflet.css) para que funcione sin importar en
    qué nivel del árbol de Leaflet termine quedando el className del TileLayer. */
 .mapa-tiles-oscuro img.leaflet-tile {
-  filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.55) !important;
+  /* grayscale() mata el verde de bosques/campos antes de invertir, así ninguna feature
+     individual conserva su matiz original; sepia()+hue-rotate() le agrega un tinte
+     azul/navy parejo a todo el mapa en lugar de depender del matiz de cada feature. */
+  filter: grayscale(1) invert(1) sepia(0.35) hue-rotate(180deg) saturate(2.2) brightness(0.9) contrast(1.1) !important;
 }
 
 /* Entrada del recuadro de info del mapa (pop con leve rebote) */
