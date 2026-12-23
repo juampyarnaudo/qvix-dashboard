@@ -261,7 +261,7 @@ export default function ReclamosMapa({
 
   return (
     <div ref={wrapperRef} style={{ position: "relative", height: "100%", width: "100%", background: "#0f172a" }}>
-      <MapContainer center={centro} zoom={13} style={{ height: "100%", width: "100%" }} className="z-0">
+      <MapContainer center={centro} zoom={13} zoomControl={false} style={{ height: "100%", width: "100%" }} className="z-0">
         <TileLayer url={DARK_TILE_URL} attribution={DARK_ATTRIBUTION} className="mapa-tiles-oscuro" maxZoom={19} />
         <FitBounds puntos={puntos} />
         <InvalidateOnFullscreenChange />
