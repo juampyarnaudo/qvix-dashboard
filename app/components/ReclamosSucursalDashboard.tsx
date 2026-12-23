@@ -8,7 +8,6 @@ import {
   Bell, Bot, Wrench, UserCheck, ShieldAlert,
   WifiOff, Signal, Router, Tv, Search, Gauge, Cable, Zap, ArrowDownToLine, HelpCircle,
   Sun, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning,
-  MapPin,
 } from "lucide-react";
 import type { ComponentType, CSSProperties } from "react";
 import type { ReclamoPunto } from "./ReclamosMapa";
@@ -792,7 +791,9 @@ function TVMode({
             {!listado && (
             <div className="grid grid-cols-[0.8fr_0.8fr_1.4fr] gap-4 flex-1 min-h-0">
               <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 overflow-y-auto scroll-subtle">
-                <h3 className="text-base font-semibold text-slate-200 mb-4">Tipos de reclamo</h3>
+                <h3 className="text-base font-semibold text-slate-200 mb-4 flex items-center gap-2">
+                  <AlertCircle size={16} className="text-rose-400" /> Tipos de reclamo
+                </h3>
                 <div className="space-y-4">
                   {porProblema.map((p, i) => (
                     <HBar key={p.nombre} label={p.nombre} n={p.cantidad} max={maxP} color={COLORES_PROBLEMA[i % COLORES_PROBLEMA.length]}
@@ -850,10 +851,6 @@ function TVMode({
                 )}
               </div>
               <div className="flex flex-col">
-                <h3 className="text-base font-semibold text-slate-200 mb-3 flex items-center gap-2 flex-shrink-0">
-                  <MapPin size={16} className="text-rose-400" /> Mapa de reclamos
-                  <span className="text-sm font-normal text-slate-500 ml-1">{puntosMapa.length} ubicados</span>
-                </h3>
                 <div className="flex-1 rounded-xl overflow-hidden">
                   <ReclamosMapa puntos={puntosMapa} coloresProblema={coloresProblema}
                     filtro={problemaFiltroMapa} onFiltroChange={setProblemaFiltroMapa}
