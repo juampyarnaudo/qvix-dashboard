@@ -1,7 +1,7 @@
 "use client";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, CircleMarker, useMap } from "react-leaflet";
-import { Clock, Maximize2, Minimize2, Network, Users, X } from "lucide-react";
+import { Clock, Maximize2, Minimize2, Network, UserCheck, Users, X } from "lucide-react";
 import "leaflet/dist/leaflet.css";
 
 export interface ReclamoPunto {
@@ -14,6 +14,7 @@ export interface ReclamoPunto {
   dias: number;
   nap: string | null;
   cliente: string | null;
+  estado_incidencia: number;
 }
 
 // CARTO empezó a pedir API key en sus tiles oscuros, y el canvas oscuro de Esri (y su capa
@@ -236,6 +237,8 @@ export default function ReclamosMapa({
     if (onFiltroCuadrillaChange) onFiltroCuadrillaChange(next);
     else setFiltroCuadrillaInterno(next);
   };
+  // Filtro por estado (1 = pendiente, 2 = asignado), solo interno al mapa.
+  const [filtroEstado, setFiltroEstado] = useState<number | null>(null);
 
   const colorDe = (problema: string | null) => coloresProblema[problema ?? "Sin clasificar"] ?? SIN_CLASIFICAR_COLOR;
 
@@ -265,7 +268,8 @@ export default function ReclamosMapa({
     (p) =>
       (!filtro || (p.problema ?? "Sin clasificar") === filtro) &&
       (!filtroCuadrilla || p.cuadrilla === filtroCuadrilla) &&
-      (!filtroNap || p.nap === filtroNap || (p.nap?.startsWith(`${filtroNap}.`) ?? false))
+      (!filtroNap || p.nap === filtroNap || (p.nap?.startsWith(`${filtroNap}.`) ?? false)) &&
+      (!filtroEstado || p.estado_incidencia === filtroEstado)
   );
 
   const [seleccionado, setSeleccionado] = useState<ReclamoPunto | null>(null);
@@ -331,6 +335,32 @@ export default function ReclamosMapa({
           <InfoPopup punto={seleccionado} color={colorDe(seleccionado.problema)} onClose={() => setSeleccionado(null)} />
         )}
       </MapContainer>
+      <div className="absolute top-2 left-2 z-[1000] flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setFiltroEstado((f) => (f === 2 ? null : 2))}
+          title="Filtrar asignados"
+          className={`rounded-lg p-1.5 border transition-colors ${
+            filtroEstado === 2
+              ? "bg-emerald-950/60 border-emerald-500 text-emerald-400"
+              : "bg-slate-900/85 border-slate-700 hover:bg-slate-800 text-slate-300"
+          }`}
+        >
+          <UserCheck size={15} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setFiltroEstado((f) => (f === 1 ? null : 1))}
+          title="Filtrar pendientes"
+          className={`rounded-lg p-1.5 border transition-colors ${
+            filtroEstado === 1
+              ? "bg-amber-950/60 border-amber-500 text-amber-400"
+              : "bg-slate-900/85 border-slate-700 hover:bg-slate-800 text-slate-300"
+          }`}
+        >
+          <Clock size={15} />
+        </button>
+      </div>
       <div className="absolute top-2 right-2 z-[1000] flex items-center gap-2">
         {cuadrillas.length > 0 && (
           <select

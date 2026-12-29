@@ -646,7 +646,7 @@ function TVMode({
   const puntosMapa: ReclamoPunto[] = useMemo(
     () => rows
       .filter((r) => r.lat && r.lng)
-      .map((r) => ({ id_incidencia: r.id_incidencia, conexion: r.conexion, lat: r.lat!, lng: r.lng!, problema: r.problema, cuadrilla: r.cuadrilla, dias: r.dias, nap: r.nap, cliente: r.cliente })),
+      .map((r) => ({ id_incidencia: r.id_incidencia, conexion: r.conexion, lat: r.lat!, lng: r.lng!, problema: r.problema, cuadrilla: r.cuadrilla, dias: r.dias, nap: r.nap, cliente: r.cliente, estado_incidencia: r.estado_incidencia })),
     [rows]
   );
 
