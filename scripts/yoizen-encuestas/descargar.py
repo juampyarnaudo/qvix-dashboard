@@ -41,7 +41,7 @@ YOIZEN_LOGIN_URL = "https://ultranet.ysocial.net/Login.aspx?Redirect=~/Default.a
 YOIZEN_REPORTE_URL = "https://ultranet.ysocial.net/Reports/Surveys.aspx"
 
 DESCARGA_DIR = Path(__file__).parent / "descargas"
-DESCARGA_TIMEOUT_SEG = 60
+DESCARGA_TIMEOUT_SEG = 240  # la generacion del CSV en Yoizen puede tardar segun cuantas encuestas haya en el rango
 VENTANA_DIAS = 3  # cuantos dias hacia atras (incluyendo hoy) se piden en cada corrida
 
 
@@ -138,7 +138,12 @@ def aplicar_filtro_fechas(driver: webdriver.Chrome) -> None:
 
 
 def descargar_reporte(driver: webdriver.Chrome) -> Path:
-    archivos_antes = set(DESCARGA_DIR.glob("*"))
+    # Yoizen siempre nombra el archivo igual ("Detallado de Encuestas.csv"), asi que
+    # comparar "antes vs despues" no detecta una descarga que pisa un archivo de una
+    # corrida anterior. Se limpia la carpeta antes de cada corrida en vez de diferenciar.
+    for f in DESCARGA_DIR.glob("*"):
+        f.unlink()
+
     _click(driver, driver.find_element(By.XPATH, "//button[@onclick='Export()']"))
 
     # Modal "Exportacion de Encuestas": elegir CSV (value=2, Excel es el default) y confirmar.
@@ -150,8 +155,7 @@ def descargar_reporte(driver: webdriver.Chrome) -> Path:
 
     esperado = time.time() + DESCARGA_TIMEOUT_SEG
     while time.time() < esperado:
-        nuevos = set(DESCARGA_DIR.glob("*")) - archivos_antes
-        completos = [f for f in nuevos if not f.name.endswith(".crdownload")]
+        completos = [f for f in DESCARGA_DIR.glob("*") if not f.name.endswith(".crdownload")]
         if completos:
             return completos[0]
         time.sleep(2)
