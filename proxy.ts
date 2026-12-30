@@ -19,6 +19,8 @@ export async function proxy(req: NextRequest) {
   // /enlaces: página pública tipo "linktree" (QR de evento), sin login.
   // /api/contacto-web: los formularios de contacto del sitio institucional (estático) envían acá.
   // /privacidad: política de privacidad, enlazada desde el aviso de /solicitud.
+  // /api/encuestas/importar: lo llama el workflow de GitHub Actions (sin sesión de usuario),
+  // protegido con su propio token compartido (ENCUESTAS_IMPORT_TOKEN).
   if (
     pathname.startsWith("/login") ||
     pathname.startsWith("/privacidad") ||
@@ -27,6 +29,7 @@ export async function proxy(req: NextRequest) {
     pathname.startsWith("/enlaces") ||
     pathname.startsWith("/api/solicitudes-conexion/public") ||
     pathname.startsWith("/api/contacto-web") ||
+    pathname.startsWith("/api/encuestas/importar") ||
     (pathname.startsWith("/api/planes-conexion") && req.method === "GET")
   ) {
     return NextResponse.next();
