@@ -1,0 +1,33 @@
+name: Reporte de encuestas Yoizen
+
+on:
+  schedule:
+    # 09:00 UTC = 06:00 Argentina (UTC-3). Ajustar si Yoizen publica el reporte a otra hora.
+    - cron: "0 9 * * *"
+  workflow_dispatch: {}
+
+jobs:
+  descargar-y-cargar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        working-directory: scripts/yoizen-encuestas
+        run: pip install -r requirements.txt
+
+      - name: Descargar reporte y enviarlo al dashboard
+        working-directory: scripts/yoizen-encuestas
+        env:
+          YOIZEN_USER: ${{ secrets.YOIZEN_USER }}
+          YOIZEN_PASS: ${{ secrets.YOIZEN_PASS }}
+          DASHBOARD_IMPORT_URL: ${{ secrets.DASHBOARD_IMPORT_URL }}
+          DASHBOARD_IMPORT_TOKEN: ${{ secrets.DASHBOARD_IMPORT_TOKEN }}
+        run: python descargar.py
